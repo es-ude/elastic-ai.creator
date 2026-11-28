@@ -24,6 +24,40 @@ def load_and_plugin(
         (build_dir / name).write_text("".join(content))
 
 
+def estimate_bits_oversize(
+    weights: list[list[int]],
+    bias: list[int],
+    bitwidth: int,
+    bits_scale_bias: int,
+    bits_scale_dout: int,
+) -> int:
+    """BITS_OVERSIZE of MAC_CORE for fixed weights, safe for every signed input.
+
+    weights has one row per neuron. Only the final sum has to fit into the
+    accumulator, as intermediate sums may wrap around in two's complement.
+    """
+    input_min = -(1 << (bitwidth - 1))
+    input_max = (1 << (bitwidth - 1)) - 1
+    width = 0
+    for row, offset in zip(weights, bias, strict=True):
+        start = offset << bits_scale_bias
+        high = start + sum(max(w * input_min, w * input_max) for w in row)
+        low = start + sum(min(w * input_min, w * input_max) for w in row)
+        width = max(width, _signed_width(high), _signed_width(low))
+    return max(
+        width - 2 * bitwidth,
+        # lower limits to keep the bit slices in mac_core.v valid
+        bits_scale_bias - bitwidth + 1,
+        bits_scale_dout - bitwidth + 1,
+        0,
+    )
+
+
+def _signed_width(value: int) -> int:
+    """Number of bits to store value in two's complement."""
+    return (value if value >= 0 else ~value).bit_length() + 1
+
+
 def _build_verilog_implementation(
     type: str, id: str, params: dict[str, Any]
 ) -> ir.DataGraph:

@@ -117,6 +117,7 @@ class LinearDesign(Design):
         def _save_to_verilog(destination: Path, num_mult: int) -> None:
             from elasticai.creator.arithmetic import FxpConverter, FxpParams
             from elasticai.creator_plugins.linear.utils import load_and_plugin
+            from elasticai.creator_plugins.mac.utils import estimate_bits_oversize
 
             conv = FxpConverter(
                 FxpParams(
@@ -134,6 +135,13 @@ class LinearDesign(Design):
                     "SIZE_OUTPUT": self._out_feature_num,
                     "BITS_SCALE_BIAS": self._frac_width,
                     "BITS_SCALE_DOUT": self._frac_width,
+                    "BITS_OVERSIZE": estimate_bits_oversize(
+                        weights=self.weights,
+                        bias=self.bias,
+                        bitwidth=self._data_width,
+                        bits_scale_bias=self._frac_width,
+                        bits_scale_dout=self._frac_width,
+                    ),
                     "WEIGHTS": conv.integer_to_decimal_string_array_verilog(
                         weights,
                     ),
