@@ -12,10 +12,6 @@
 
 ::: elasticai.creator.nn.integer
 
-## Float
-
-::: elasticai.creator.nn.float
-
 ## Sequential
 
 ::: elasticai.creator.nn.sequential
