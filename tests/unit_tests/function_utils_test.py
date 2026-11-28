@@ -1,4 +1,14 @@
-from elasticai.creator.function_utils import FunctionDecorator
+import warnings
+
+# function_utils is deprecated, but it is still part of the package and therefore
+# still tested. Only the warning of this intended import is ignored.
+with warnings.catch_warnings():
+    warnings.filterwarnings(
+        "ignore",
+        message="function_utils module is deprecated",
+        category=DeprecationWarning,
+    )
+    from elasticai.creator.function_utils import FunctionDecorator
 
 
 def test_can_call_with_name_and_fn():
