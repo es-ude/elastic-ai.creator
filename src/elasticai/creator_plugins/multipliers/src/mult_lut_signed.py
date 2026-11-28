@@ -10,8 +10,6 @@ from elasticai.creator.ir2verilog import (
     type_handler_iterable,
 )
 
-_template = None
-
 
 @type_handler_iterable()
 def mult_lut_signed(impl: DataGraph, _: Registry) -> Iterable[Code]:
@@ -21,14 +19,12 @@ def mult_lut_signed(impl: DataGraph, _: Registry) -> Iterable[Code]:
     else:
         path2file = "verilog/mult_lut_signed.v"
 
-    global _template
-    if _template is None:
-        _template = (
-            TemplateDirector()
-            .parameter("BITWIDTH")
-            .set_prototype("\n".join(read_text(package_path, path2file)))
-            .build()
-        )
+    _template = (
+        TemplateDirector()
+        .parameter("BITWIDTH")
+        .set_prototype("\n".join(read_text(package_path, path2file)))
+        .build()
+    )
     code = list()
     code.append(
         (
