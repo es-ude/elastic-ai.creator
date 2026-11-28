@@ -11,13 +11,12 @@ This page gives an overview of the number formats and layers of
 | Fixed-point (FxP)                   | `nn.fixed_point` | One signed format, given by `total_bits` and `frac_bits`. Values are clamped and rounded down. The gradient passes straight through the rounding.                                       | yes                  | VHDL, partly Verilog |
 | Integer-only                        | `nn.integer`     | Scale and zero point per quantized tensor, with `quant_bits` bits. Symmetric or asymmetric, signed or unsigned (`QParams`). After `precompute()`, `int_forward` computes with integers. | yes                  | VHDL                 |
 | Integer-only, mixed precision (MPQ) | `nn.integer.MPQ` | Like integer-only. A layer either takes over the input parameters of the previous layer (`inheritance`) or requantizes to its own (`requantizer`).                                      | yes (subset)         | VHDL                 |
-| Float with limited precision        | `nn.float`       | Given by `mantissa_bits` and `exponent_bits`.                                                                                                                                           | math operations only | none                 |
 | Binary                              | `nn.binary`      | Values are -1 or +1 (sign, 0 gives +1). The gradient passes for inputs in [-1, 1].                                                                                                      | math operations only | none                 |
 
-`nn.float` and `nn.binary` have no layers of their own. Their `MathOperations`
-can be passed to the layers in [`base_modules`](base_modules) which accept an
-`operations` or `math_operations` argument. Both packages are deprecated
-candidates (removal up to discussion), as is `nn.fixed_point.mac`.
+`nn.binary` has no layers of its own. Its `MathOperations` can be passed to the
+layers in [`base_modules`](base_modules) which accept an `operations` or
+`math_operations` argument. The package is a deprecated candidate (removal up to
+discussion), as is `nn.fixed_point.mac`.
 
 ## Layers
 

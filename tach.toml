@@ -118,10 +118,6 @@ depends_on = [
 ]
 
 [[modules]]
-path = "elasticai.creator.nn.float"
-depends_on = ["elasticai.creator.base_modules"]
-
-[[modules]]
 path = "elasticai.creator.nn.sequential"
 depends_on = [
   "elasticai.creator.file_generation",
