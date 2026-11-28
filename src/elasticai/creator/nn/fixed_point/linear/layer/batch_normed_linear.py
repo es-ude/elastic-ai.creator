@@ -99,7 +99,7 @@ class BatchNormedLinear(DesignCreatorModule, torch.nn.Module):
 
     def get_params_quant(self) -> tuple[list[list[int]], list[int]]:
         weights, bias = self.get_params()
-        q_weights = list(map(self._config.cut_as_integer, weights))  # type: ignore
+        q_weights = [[self._config.cut_as_integer(w) for w in row] for row in weights]
         q_bias = list(map(self._config.cut_as_integer, bias))  # type: ignore
         return q_weights, q_bias
 

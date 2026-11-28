@@ -1,5 +1,5 @@
 import pytest
-from torchvision.models import resnet18
+from torchvision.models import ResNet18_Weights, resnet18
 
 from elasticai.creator import ir
 from elasticai.creator.torch2ir import (
@@ -19,7 +19,7 @@ from elasticai.creator.torch2ir.default_handlers import (
 
 
 def big_model():
-    return resnet18(pretrained=True)
+    return resnet18(weights=ResNet18_Weights.IMAGENET1K_V1)
 
 
 def convert(model):

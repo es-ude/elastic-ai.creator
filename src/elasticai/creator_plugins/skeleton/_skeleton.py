@@ -13,7 +13,7 @@ from elasticai.creator.ir2vhdl import (
 
 
 def _load_vhd(component: str) -> str:
-    vhd_file = res.files(package="elasticai.creator_plugins.skeleton").joinpath(
+    vhd_file = res.files("elasticai.creator_plugins.skeleton").joinpath(
         f"vhdl/{component}.vhd"
     )
     return vhd_file.read_text()
