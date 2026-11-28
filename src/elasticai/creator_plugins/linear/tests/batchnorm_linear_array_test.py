@@ -89,10 +89,7 @@ async def batchnorm_linear_tb(
         cnt = error_count_outside_tolerance(
             result=result, expected=expected_batch, tol=0
         )
-        if cnt:
-            # print(f"data: {data_batch}")
-            # print(f"bias: {dut.BIAS.value}")
-            # print(f"weights: {dut.WEIGHTS.value}")
+        if cnt and False:
             print(f"#mismatches: {cnt}")
             print(f"result: {result}")
             print(f"expected: {expected_batch}")

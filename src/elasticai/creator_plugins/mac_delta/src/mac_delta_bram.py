@@ -22,10 +22,13 @@ def mac_delta_bram(impl: DataGraph, _: Registry) -> Iterable[Code]:
         _template = (
             TemplateDirector()
             .parameter("INPUT_BITWIDTH")
+            .parameter("INPUT_RAMWIDTH")
             .parameter("INPUT_DELTAWIDTH")
             .parameter("INPUT_NUM_DATA")
             .parameter("NUM_MULT_PARALLEL")
             .parameter("DELTA_MODE")
+            .parameter("INDEX_BITWIDTH")
+            .parameter("INDEX_WEIGHTS_START")
             .set_prototype("\n".join(read_text(package_path, path2file)))
             .build()
         )

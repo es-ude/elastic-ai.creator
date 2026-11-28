@@ -20,6 +20,7 @@
 //                  SIZE_INPUT      --> Length of used data
 //                  BITS_SCALE_BIAS --> Bits for "left-shifting" the input bias
 //                  BITS_SCALE_DOUT --> Bits for right-shifting the output value (to apply FxP)
+//                  BITS_OVERSIZE   --> Bits for oversizing the accumulator width (default, worst case = $clog2(SIZE_INPUT + 1))
 //////////////////////////////////////////////////////////////////////////////////
 
 
@@ -28,7 +29,8 @@ module MAC#(
     parameter integer NUM_MULT = 2,
     parameter integer SIZE_INPUT = 2,
     parameter integer BITS_SCALE_BIAS = 0,
-    parameter integer BITS_SCALE_DOUT = 0
+    parameter integer BITS_SCALE_DOUT = 0,
+    parameter integer BITS_OVERSIZE = $clog2(SIZE_INPUT + 1)
 )(
     input wire CLK_SYS,
     input wire RSTN,
@@ -77,7 +79,7 @@ module MAC#(
     MAC_CORE#(
         .BITWIDTH(BITWIDTH),
         .NUM_MULT(NUM_MULT),
-        .BITS_OVERSIZE($clog2(SIZE_INPUT/4)),
+        .BITS_OVERSIZE(BITS_OVERSIZE),
         .BITS_SCALE_BIAS(BITS_SCALE_BIAS),
         .BITS_SCALE_DOUT(BITS_SCALE_DOUT)
     ) MAC_UNIT (

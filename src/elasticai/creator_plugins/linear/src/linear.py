@@ -11,10 +11,25 @@ from elasticai.creator.ir2verilog import (
 )
 
 _template = None
+# Without BITS_OVERSIZE the accumulator is sized for the worst case.
+_DEFAULTS = {"BITS_OVERSIZE": "$clog2(SIZE_INPUT + 1)"}
+
+
+def _check_num_mult(impl: DataGraph) -> None:
+    """The MAC processes the inputs of one neuron in chunks of NUM_MULT values."""
+    size_input = impl.attributes["SIZE_INPUT"]
+    num_mult = impl.attributes["NUM_MULT"]
+    if not isinstance(size_input, int) or not isinstance(num_mult, int):
+        raise TypeError("SIZE_INPUT and NUM_MULT have to be integers")
+    if num_mult < 1 or size_input % num_mult != 0:
+        raise ValueError(
+            f"SIZE_INPUT ({size_input}) has to be divisible by NUM_MULT ({num_mult})"
+        )
 
 
 @type_handler_iterable()
 def linear_array(impl: DataGraph, _: Registry) -> Iterable[Code]:
+    _check_num_mult(impl)
     package_path = "elasticai.creator_plugins.linear"
     path2file = "verilog/linear_array.v"
     global _template
@@ -27,6 +42,7 @@ def linear_array(impl: DataGraph, _: Registry) -> Iterable[Code]:
             .parameter("BITS_SCALE_DOUT")
             .parameter("SIZE_INPUT")
             .parameter("SIZE_OUTPUT")
+            .localparam("BITS_OVERSIZE")
             .localparam("BIAS")
             .localparam("WEIGHTS")
             .add_module_name()
@@ -40,7 +56,7 @@ def linear_array(impl: DataGraph, _: Registry) -> Iterable[Code]:
             _template.substitute(
                 module_name=impl.attributes["name"].upper(),
                 date_copy_created=datetime.now().strftime("%m/%d/%Y, %H:%M:%S"),
-                **impl.attributes,
+                **(_DEFAULTS | dict(impl.attributes)),
             ),
         )
     )
@@ -51,6 +67,7 @@ def linear_array(impl: DataGraph, _: Registry) -> Iterable[Code]:
 def linear_array_pipelined(impl: DataGraph, _: Registry) -> Iterable[Code]:
     package_path = "elasticai.creator_plugins.linear"
     path2file = "verilog/linear_array_pipelined.v"
+    _check_num_mult(impl)
 
     _template = (
         TemplateDirector()

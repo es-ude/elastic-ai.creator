@@ -18,6 +18,8 @@
 //                  NUM_MULT        --> Number of multiplier units used in the MAC
 //                  BITS_SCALE_BIAS --> Bits for left-shifting the input bias value (to apply FxP)
 //                  BITS_SCALE_DOUT --> Bits for right-shifting the output value (to apply FxP)
+// Localparams:     BITS_OVERSIZE   --> Bits for oversizing the accumulator of the MAC, depends on the
+//                                      weights and bias (default: worst case)
 //////////////////////////////////////////////////////////////////////////////////
 
 
@@ -42,6 +44,9 @@ module LINEAR_ARRAY#(
     localparam integer BITS_WEIGHTS_NEURON = SIZE_INPUT * BITWIDTH;
     localparam integer STOP_NEURON_CNT = SIZE_INPUT / NUM_MULT - 1;
 
+    // --- Accumulator oversizing, has to fit to BIAS and WEIGHTS
+    localparam integer BITS_OVERSIZE = $clog2(SIZE_INPUT + 1);
+
     // --- Parameter ordering = BIAS: {n-1, ..., 0}, Weights: {w_(n-1), ... w_0}
     localparam signed [SIZE_OUTPUT* BITWIDTH-1:0] BIAS = { 8'sd3, 8'sd2, 8'sd1 };
     localparam signed [SIZE_OUTPUT* BITS_WEIGHTS_NEURON-1:0] WEIGHTS = { -8'sd12, 8'sd11, -8'sd10, 8'sd9, -8'sd8, 8'sd7, -8'sd6, 8'sd5, -8'sd4, 8'sd3, -8'sd2, 8'sd1 };
@@ -53,6 +58,7 @@ module LINEAR_ARRAY#(
     reg [$clog2(STOP_NEURON_CNT):0] cnt_ite;
     reg [$clog2(SIZE_OUTPUT):0] cnt_idx;
     wire [SIZE_OUTPUT * BITS_WEIGHTS_NEURON-1:0] data0;
+    wire [SIZE_OUTPUT * BITWIDTH-1:0] data_out_next;
 
     assign clear_ops = ~(|cnt_ite || mac_done);
     assign calc_trigger_ops = EN && DO_CALC && calc_delay;
@@ -67,11 +73,21 @@ module LINEAR_ARRAY#(
         end
     endgenerate
 
+    // --- Shifting the new result into the output (a single neuron has nothing to shift)
+    generate
+        if (SIZE_OUTPUT == 1) begin : g_single_output
+            assign data_out_next = mac_dout;
+        end else begin : g_shift_output
+            assign data_out_next = {mac_dout, DATA_OUT[BITWIDTH+:(SIZE_OUTPUT-1)*BITWIDTH]};
+        end
+    endgenerate
+
     // --- Using the MAC
     MAC#(
         .BITWIDTH(BITWIDTH),
         .NUM_MULT(NUM_MULT),
         .SIZE_INPUT(SIZE_INPUT * SIZE_OUTPUT),
+        .BITS_OVERSIZE(BITS_OVERSIZE),
         .BITS_SCALE_BIAS(BITS_SCALE_BIAS),
         .BITS_SCALE_DOUT(BITS_SCALE_DOUT)
     ) MAC_UNIT (
@@ -97,7 +113,7 @@ module LINEAR_ARRAY#(
             DATA_OUT <= 'd0;
         end else begin
             calc_delay <= DO_CALC;
-            DATA_OUT <= (sample_mac) ? {mac_dout, DATA_OUT[BITWIDTH+:(SIZE_OUTPUT-1)*BITWIDTH]} : DATA_OUT;
+            DATA_OUT <= (sample_mac) ? data_out_next : DATA_OUT;
             sample_mac <= ~mac_done && (cnt_ite == STOP_NEURON_CNT);
             if(calc_trigger_ops || ~mac_done) begin
                 cnt_ite <= (calc_delay || cnt_ite == STOP_NEURON_CNT) ? 'd0 : cnt_ite + 'd1;
