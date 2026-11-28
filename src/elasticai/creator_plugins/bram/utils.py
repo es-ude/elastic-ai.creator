@@ -30,8 +30,8 @@ def load_and_plugin(
 ) -> None:
     design = _build_verilog_implementation(type=type, id=id, params=params)
 
-    build_dir = Path(f"{path2save}/")
-    build_dir.mkdir(exist_ok=True)
+    build_dir = Path(path2save)
+    build_dir.mkdir(parents=True, exist_ok=True)
 
     translate = _prepare_translator(packages)
     for name, content in translate(design, Registry()):

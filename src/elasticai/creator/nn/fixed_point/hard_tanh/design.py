@@ -1,4 +1,7 @@
-from elasticai.creator.file_generation.savable import Path
+from pathlib import Path
+
+from elasticai.creator.file_generation.on_disk_path import OnDiskPath
+from elasticai.creator.file_generation.savable import Path as SavablePath
 from elasticai.creator.file_generation.template import (
     InProjectTemplate,
     module_to_package,
@@ -22,8 +25,8 @@ class HardTanh(Design):
     def port(self) -> Port:
         return create_port(x_width=self._total_bits, y_width=self._total_bits)
 
-    def save_to(self, destination: Path, take_vhdl: bool = True) -> None:
-        def _save_to_vhdl(destination: Path) -> None:
+    def save_to(self, destination: SavablePath | Path, take_vhdl: bool = True) -> None:
+        def _save_to_vhdl(destination: SavablePath) -> None:
             template = InProjectTemplate(
                 package=module_to_package(self.__module__),
                 file_name="hard_tanh.tpl.vhd",
@@ -48,10 +51,16 @@ class HardTanh(Design):
                     "MIN_VAL": self._min_val,
                 },
                 packages=["act_func"],
-                path2save=str(destination),
+                path2save=destination,
             )
 
         if take_vhdl:
+            if isinstance(destination, Path):
+                destination = OnDiskPath(
+                    destination.name, parent=destination.parent.as_posix()
+                )
             _save_to_vhdl(destination)
         else:
+            if not isinstance(destination, Path):
+                raise TypeError("The Verilog export needs a pathlib.Path")
             _save_to_verilog(destination)

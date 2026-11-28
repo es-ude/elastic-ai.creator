@@ -1,6 +1,8 @@
 from itertools import chain
+from pathlib import Path
 
-from elasticai.creator.file_generation.savable import Path
+from elasticai.creator.file_generation.on_disk_path import OnDiskPath
+from elasticai.creator.file_generation.savable import Path as SavablePath
 from elasticai.creator.file_generation.template import (
     InProjectTemplate,
     module_to_package,
@@ -81,9 +83,12 @@ class LinearDesign(Design):
         )
 
     def save_to(
-        self, destination: Path, take_vhdl: bool = True, num_mult: int = 1
+        self,
+        destination: SavablePath | Path,
+        take_vhdl: bool = True,
+        num_mult: int = 1,
     ) -> None:
-        def _save_to_vhdl(destination: Path) -> None:
+        def _save_to_vhdl(destination: SavablePath) -> None:
             rom_name = f"{self.name}_rom"
             rom_params = list(
                 chain.from_iterable([a + [b] for a, b in zip(self.weights, self.bias)])
@@ -139,6 +144,12 @@ class LinearDesign(Design):
             )
 
         if take_vhdl:
+            if isinstance(destination, Path):
+                destination = OnDiskPath(
+                    destination.name, parent=destination.parent.as_posix()
+                )
             _save_to_vhdl(destination=destination)
         else:
+            if not isinstance(destination, Path):
+                raise TypeError("The Verilog export needs a pathlib.Path")
             _save_to_verilog(destination=destination, num_mult=num_mult)

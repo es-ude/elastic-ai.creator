@@ -9,7 +9,6 @@ import torch
 import torch.nn as nn
 
 from elasticai.creator.file_generation import find_project_root
-from elasticai.creator.file_generation.on_disk_path import OnDiskPath
 from elasticai.creator.nn import Sequential
 from elasticai.creator.nn import fixed_point as nn_creator
 
@@ -181,15 +180,14 @@ if __name__ == "__main__":
         acc_full = (preds.argmax(dim=1) == y_test_dev).float().mean().item()
         preds = model_fxp(frames)
         acc_fxp = (preds.argmax(dim=1) == y_test_dev).float().mean().item()
-    print(f"\nTest-Genauigkeit: {acc_full:.4f} (full) - {acc_fxp:.4f} (fxp)")
+    print(f"\nTest-Accuracy: {acc_full:.4f} (full) - {acc_fxp:.4f} (fxp)")
 
     # --- Export model
-    path0 = OnDiskPath(name="hw_vhdl", parent=path2save.parent.as_posix())
     my_design = model_fxp.create_design("mnist")
+    path0 = path2save.parent / "hw_vhdl"
     my_design.save_to(path0, take_vhdl=True)
-
-    path1 = OnDiskPath(name="hw_verilog", parent=path2save.parent.as_posix())
-    model_fxp.create_design("mnist").save_to(path1, take_vhdl=False)
+    path1 = path2save.parent / "hw_verilog"
+    my_design.save_to(path1, take_vhdl=False)
 
     model_hls = convert_with_hls4ml(
         model=model_full,
@@ -204,5 +202,5 @@ if __name__ == "__main__":
 
         preds = torch.asarray(model_hls.predict(frames))
         acc_hls = (preds.argmax(dim=1) == y_test_dev).float().mean().item()
-    print(f"\nTest-Genauigkeit: {acc_full:.4f} (full) - {acc_fxp:.4f} (fxp) - {acc_hls:.4f} (hls)")
+    print(f"\nTest-Accuracy: {acc_full:.4f} (full) - {acc_fxp:.4f} (fxp) - {acc_hls:.4f} (hls)")
 
