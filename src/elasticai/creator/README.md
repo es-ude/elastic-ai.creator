@@ -133,11 +133,8 @@ layer above.
 
 ## Known limitations
 
-- **`Sequential` and Verilog:** `Sequential` only creates a top-level design for
-  VHDL. Export Verilog layer by layer.
-- **Verilog export path:** pass a `pathlib.Path` together with
-  `take_vhdl=False`. With an `OnDiskPath` the files are written into a wrongly
-  named directory.
+- **`Sequential` and Verilog:** the top-level design for Verilog only provides
+  the ports of `LINEAR_ARRAY`. The layers are not connected yet.
 - **FxP weight export:** `Linear` and `Conv1d` round the weights down in
   `forward`, but cut them towards zero for the export. Negative weights which
   are not on the fixed-point grid then differ by one step in hardware. Quantize

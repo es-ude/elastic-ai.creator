@@ -48,48 +48,29 @@ layers of this library. The following example trains a small fixed-point network
 and translates it to VHDL.
 
 ```python
+from pathlib import Path
+
 import torch
 
 from elasticai.creator.arithmetic import FxpArithmetic, FxpParams
-from elasticai.creator.file_generation.on_disk_path import OnDiskPath
 from elasticai.creator.nn import Sequential
 from elasticai.creator.nn.fixed_point import Linear, MathOperations, ReLU
 
 total_bits = 8
 frac_bits = 4
 
+#1. Build the Sequential
 model = Sequential(
     Linear(in_features=2, out_features=8, total_bits=total_bits, frac_bits=frac_bits),
     ReLU(total_bits=total_bits),
     Linear(in_features=8, out_features=1, total_bits=total_bits, frac_bits=frac_bits),
 )
 
-# 1. Train it like any PyTorch model. The inputs have to be fixed-point values.
-fxp = MathOperations(
-    FxpArithmetic(FxpParams(total_bits=total_bits, frac_bits=frac_bits, signed=True))
-)
-torch.manual_seed(0)
-inputs = fxp.quantize(torch.rand(256, 2) * 2 - 1)
-targets = fxp.quantize(inputs.sum(dim=1, keepdim=True))
+#2. Train and Validation
+...
 
-optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
-for _ in range(300):
-    optimizer.zero_grad()
-    loss = torch.nn.functional.mse_loss(model(inputs), targets)
-    loss.backward()
-    optimizer.step()
-
-# 2. Put the parameters on the fixed-point grid, so the export uses exactly
-#    the values of the forward pass.
-model.eval()
-with torch.no_grad():
-    for parameter in model.parameters():
-        parameter.copy_(fxp.quantize(parameter))
-    print(model(inputs[:4]))
-
-# 3. Create the design and write the VHDL files.
-design = model.create_design("my_network")
-design.save_to(OnDiskPath("build"))
+# 3. Create the design and write the VHDL/Verilog files.
+design = model.create_design("my_network").save_to(Path("build"), take_vhdl=True)
 ```
 
 The export creates one directory for each layer and the file which connects them:
@@ -115,13 +96,6 @@ How `Sequential` works:
   VHDL/Verilog entity.
 * Only linear chains of layers are supported. Skip and residual connections are
   not possible with this container.
-
-```python
-from pathlib import Path
-
-first_layer = model[0]
-first_layer.create_design("linear_0").save_to(Path("build_verilog"), take_vhdl=False)
-```
 
 Please check the [known limitations](src/elasticai/creator/README.md#known-limitations)
 before you use the generated hardware.

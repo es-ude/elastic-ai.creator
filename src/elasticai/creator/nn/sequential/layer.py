@@ -13,10 +13,12 @@ class Sequential(DesignCreatorModule, torch.nn.Sequential):
     def __init__(self, *submodules: DesignCreatorModule):
         super().__init__(*cast(tuple[torch.nn.Module, ...], submodules))
 
-    def create_sequential_design(self, sub_designs: list[Design], name: str) -> Design:
+    def create_sequential_design(
+        self, sub_designs: list[Design], name: str
+    ) -> _SequentialDesign:
         return _SequentialDesign(sub_designs=sub_designs, name=name)
 
-    def create_design(self, name: str) -> Design:
+    def create_design(self, name: str) -> _SequentialDesign:
         registry = _Registry()
         submodules: list[DesignCreatorModule] = [
             cast(DesignCreatorModule, m) for m in self.children()

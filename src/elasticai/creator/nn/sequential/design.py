@@ -1,8 +1,12 @@
+from collections.abc import Callable, Iterator
 from functools import partial, reduce
 from inspect import signature
 from itertools import chain
+from pathlib import Path
+from typing import cast
 
-from elasticai.creator.file_generation.savable import Path
+from elasticai.creator.file_generation.on_disk_path import OnDiskFile, OnDiskPath
+from elasticai.creator.file_generation.savable import Path as SavablePath
 from elasticai.creator.file_generation.template import (
     InProjectTemplate,
     module_to_package,
@@ -98,16 +102,23 @@ class Sequential(Design):
     def port(self) -> Port:
         return self._port
 
-    def _save_subdesigns(self, destination: Path, take_vhdl: bool = True) -> None:
+    def _save_subdesigns(self, destination: SavablePath) -> None:
         for design in self._subdesigns:
-            params = list(signature(design.save_to).parameters.keys())
-            if "take_vhdl" in params:
-                design.save_to(
-                    destination=destination.create_subpath(design.name),
-                    take_vhdl=take_vhdl,
-                )
+            subpath = destination.create_subpath(design.name)
+            if "take_vhdl" in signature(design.save_to).parameters:
+                design.save_to(destination=subpath, take_vhdl=True)
             else:
-                design.save_to(destination=destination.create_subpath(design.name))
+                design.save_to(destination=subpath)
+
+    def _save_verilog_subdesigns(self, destination: Path) -> None:
+        for design in self._subdesigns:
+            if "take_vhdl" not in signature(design.save_to).parameters:
+                raise NotImplementedError(
+                    f"{type(design).__name__} has no Verilog export"
+                )
+            # Design.save_to only declares the VHDL destination
+            save_to = cast(Callable[..., None], design.save_to)
+            save_to(destination=destination / design.name, take_vhdl=False)
 
     def _instance_names(self) -> list[str]:
         return [f"i_{design.name}" for design in self._subdesigns]
@@ -187,25 +198,63 @@ class Sequential(Design):
     def _y_width(self) -> int:
         return self.port["y"].width
 
-    def save_to(self, destination: Path, take_vhdl: bool = True) -> None:
-        self._save_subdesigns(destination=destination, take_vhdl=take_vhdl)
+    def save_to(self, destination: SavablePath | Path, take_vhdl: bool = True) -> None:
         if take_vhdl:
-            network_template = InProjectTemplate(
-                package=module_to_package(self.__module__),
-                file_name="network.tpl.vhd",
-                parameters=dict(
-                    layer_connections=self._generate_connections_code(),
-                    layer_instantiations=self._generate_instantiations(),
-                    signal_definitions=self._generate_signal_definitions(),
-                    x_address_width=str(self._x_address_width),
-                    y_address_width=str(self._y_address_width),
-                    x_width=str(self._x_width),
-                    y_width=str(self._y_width),
-                    layer_name=self.name,
-                ),
-            )
-            destination.create_subpath(self.name).as_file(".vhd").write(
-                network_template
-            )
+            if isinstance(destination, Path):
+                destination = OnDiskPath(
+                    destination.name, parent=destination.parent.as_posix()
+                )
+            self._save_vhdl(destination)
         else:
-            pass
+            if not isinstance(destination, Path):
+                raise TypeError("The Verilog export needs a pathlib.Path")
+            self._save_verilog_subdesigns(destination)
+            self._save_verilog_top(destination)
+
+    def _save_vhdl(self, destination: SavablePath) -> None:
+        self._save_subdesigns(destination)
+        network_template = InProjectTemplate(
+            package=module_to_package(self.__module__),
+            file_name="network.tpl.vhd",
+            parameters=dict(
+                layer_connections=self._generate_connections_code(),
+                layer_instantiations=self._generate_instantiations(),
+                signal_definitions=self._generate_signal_definitions(),
+                x_address_width=str(self._x_address_width),
+                y_address_width=str(self._y_address_width),
+                x_width=str(self._x_width),
+                y_width=str(self._y_width),
+                layer_name=self.name,
+            ),
+        )
+        destination.create_subpath(self.name).as_file(".vhd").write(network_template)
+
+    def _save_verilog_top(self, destination: Path) -> None:
+        """Writes a top-level module with the interface of LINEAR_ARRAY."""
+        layers = list(self._layers_with_feature_num())
+        if not layers:
+            raise NotImplementedError(
+                "The Verilog top-level needs a linear layer to know its sizes"
+            )
+        if self._x_width != self._y_width:
+            raise NotImplementedError(
+                "The Verilog top-level needs the same bitwidth for input and output"
+            )
+        template = InProjectTemplate(
+            package=module_to_package(self.__module__),
+            file_name="network.tpl.v",
+            parameters=dict(
+                bitwidth=str(self._x_width),
+                size_input=str(getattr(layers[0], "in_feature_num")),
+                size_output=str(getattr(layers[-1], "out_feature_num")),
+                layer_name=self.name,
+            ),
+        )
+        OnDiskFile((destination / f"{self.name}.v").as_posix()).write(template)
+
+    def _layers_with_feature_num(self) -> Iterator[Design]:
+        for design in self._subdesigns:
+            if isinstance(design, Sequential):
+                yield from design._layers_with_feature_num()
+            elif hasattr(design, "in_feature_num"):
+                yield design
