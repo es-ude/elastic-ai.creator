@@ -62,7 +62,7 @@ async def batchnorm_linear_tb(
             weights=dut.WEIGHTS.value,
             data=data_in,
         )
-    right_cases = 0
+    wrong_cases = 0
     for data_batch, expected_batch in zip(data_in, expected):
         dut.DO_CALC.value = 1
         dut.DATA_IN.value = LogicArray(
@@ -90,13 +90,13 @@ async def batchnorm_linear_tb(
         cnt = error_count_outside_tolerance(
             result=result, expected=expected_batch, tol=0
         )
+        wrong_cases += cnt
         if cnt and False:
             print(f"#mismatches: {cnt}")
             print(f"result: {result}")
             print(f"expected: {expected_batch}")
-        right_cases += 1 - cnt / len(expected_batch)
     await ClockCycles(dut.CLK_SYS, 4)
-    assert right_cases / len(data_in) >= 0.98
+    assert wrong_cases <= 1
 
 
 @pytest.mark.simulation

@@ -69,19 +69,28 @@ class BatchNormedLinear(DesignCreatorModule, torch.nn.Module):
         output_shape = (x.shape[0], -1) if has_batches else (-1,)
 
         x = x.view(*input_shape)
-        x = self._linear(x)
-        x = self._batch_norm(x)
-        x = self._operations.quantize(x)
-        return x.view(*output_shape)
+        if self.training:
+            y = self._operations.quantize(self._batch_norm(self._linear(x)))
+        else:
+            y = self._forward_as_hardware(x)
+        return y.view(*output_shape)
 
-    def get_params(self) -> tuple[list[list[float]], list[float]]:
+    def _forward_as_hardware(self, x: torch.Tensor) -> torch.Tensor:
+        weights, bias = self._get_folded_params()
+        device = torch.device("cpu") if x.device.type == "mps" else x.device
+        y = torch.matmul(x.to(device).double(), weights.to(device).double().t())
+        y = y + bias.to(device).double()
+        return self._operations.quantize(y).to(device=x.device, dtype=x.dtype)
+
+    def _get_folded_params(self) -> tuple[torch.Tensor, torch.Tensor]:
+        """Folds the batch norm into weights and bias and quantizes both."""
         bn_mean = cast(torch.Tensor, self._batch_norm.running_mean)
         bn_variance = cast(torch.Tensor, self._batch_norm.running_var)
         bn_epsilon = self._batch_norm.eps
 
         lin_weight = self._linear.weight
         lin_bias = (
-            torch.tensor([0] * self._linear.out_features)
+            torch.zeros_like(bn_mean)
             if self._linear.bias is None
             else self._linear.bias
         )
@@ -92,9 +101,11 @@ class BatchNormedLinear(DesignCreatorModule, torch.nn.Module):
         if self._batch_norm.affine:
             weights = (self._batch_norm.weight * weights.t()).t()
             bias = self._batch_norm.weight * bias + self._batch_norm.bias
-        return self._operations.quantize(weights).tolist(), self._operations.quantize(
-            bias
-        ).tolist()
+        return self._operations.quantize(weights), self._operations.quantize(bias)
+
+    def get_params(self) -> tuple[list[list[float]], list[float]]:
+        weights, bias = self._get_folded_params()
+        return weights.tolist(), bias.tolist()
 
     def get_params_quant(self) -> tuple[list[list[int]], list[int]]:
         weights, bias = self.get_params()
