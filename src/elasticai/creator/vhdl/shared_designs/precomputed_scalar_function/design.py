@@ -69,8 +69,11 @@ class PrecomputedScalarFunction(Design):
             destination.create_subpath(self.name).as_file(".vhd").write(self._template)
 
         def _save_to_verilog(destination: Path) -> None:
-            cnv = FxpConverter(
+            cnv_x = FxpConverter(
                 FxpParams(total_bits=self._input_width, frac_bits=0, signed=True)
+            )
+            cnv_y = FxpConverter(
+                FxpParams(total_bits=self._output_width, frac_bits=0, signed=True)
             )
             outputs = [val for _, val in self._compute_io_pairs()]
             inputs = [val for val, _ in self._compute_io_pairs()]
@@ -82,10 +85,10 @@ class PrecomputedScalarFunction(Design):
                     "BITWIDTH_IN": self._input_width,
                     "BITWIDTH_OUT": self._output_width,
                     "NUM_VALUES": len(inputs),
-                    "VALUES_X": cnv.integer_to_decimal_string_array_verilog(
+                    "VALUES_X": cnv_x.integer_to_decimal_string_array_verilog(
                         inputs[::-1]
                     ),
-                    "VALUES_Y": cnv.integer_to_decimal_string_array_verilog(
+                    "VALUES_Y": cnv_y.integer_to_decimal_string_array_verilog(
                         outputs[::-1]
                     ),
                 },

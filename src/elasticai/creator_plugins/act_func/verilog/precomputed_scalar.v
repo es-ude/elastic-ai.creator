@@ -3,6 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     21.01.2026, 11:21
+// Last Change:     29.11.2026, 15:13:49
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Precomputed Activation Function (SCALAR) used in DNN
 // Target Devices:  ASIC / FPGA
@@ -40,13 +41,13 @@ module ACT_PRECOMPUTED_SCALAR #(
     always @(*) begin
         for (k = 0; k < NUM_INPUTS; k = k + 1) begin
             found = 1'b0;
-            val_i = A[k*BITWIDTH_OUT+:BITWIDTH_OUT];
+            val_i = A[k*BITWIDTH_IN+:BITWIDTH_IN];
             Q[k*BITWIDTH_OUT+:BITWIDTH_OUT] = VALUES_Y[(NUM_VALUES*BITWIDTH_OUT-1) -: BITWIDTH_OUT];
             for (i = 0; i < NUM_VALUES-1; i = i + 1) begin
                 threshold_i = VALUES_X[i*BITWIDTH_IN +: BITWIDTH_IN];
                 value_i     = VALUES_Y[i*BITWIDTH_OUT +: BITWIDTH_OUT];
                 if (!found && val_i <= threshold_i) begin
-                    Q     = value_i;
+                    Q[k*BITWIDTH_OUT+:BITWIDTH_OUT] = value_i;
                     found = 1'b1;
                 end
             end

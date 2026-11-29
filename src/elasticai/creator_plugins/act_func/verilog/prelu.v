@@ -3,19 +3,21 @@
 // Engineer:        AE
 //
 // Create Date:     22.01.2026, 08:20:44
+// Last Change:     29.11.2026, 16:00:50
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Programmable ReLU-Activation Function
 // Target Devices:  ASIC / FPGA
 // Tool Versions:   1v1
-// Processing:      Multiplication for negative values with rounding
+// Processing:      Multiplication for negative values with truncation
 // Dependencies:    None
 //
 // State: 	        Works!
 // Improvements:    None
-// Parameters:      BITWIDTH_IN  --> Bitwidth of input data
-//                  BITWIDTH_OUT --> Bitwidth of output data
-//                  SCALING --> Number of bits for bit-shifting negative values
-//                  NUM_INPUTS      --> Number of in/outputs
+// Parameters:      BITWIDTH_IN --> Bitwidth of input data
+//                  BITWIDTH_OUT--> Bitwidth of output data
+//                  NUM_INPUTS  --> Number of in/outputs
+// Localparams:     FRACWIDTH   --> Number of fraction bits of the data and the slope
+//                  SCALING     --> Slope for negative values as integer (slope = SCALING / 2^FRACWIDTH)
 //////////////////////////////////////////////////////////////////////////////////
 
 
@@ -28,7 +30,7 @@ module ACT_PRELU#(
     output reg signed [NUM_INPUTS*BITWIDTH_OUT-1:0] Q
 );
     localparam integer FRACWIDTH = 2;
-    localparam integer signed SCALING = 2;
+    localparam integer SCALING = 2;
     integer k;
 
     reg signed [BITWIDTH_IN-1:0] val;
@@ -38,7 +40,7 @@ module ACT_PRELU#(
             val = A[k*BITWIDTH_IN+:BITWIDTH_IN];
             if(val[BITWIDTH_IN-1]) begin
                 step = (val * SCALING);
-                Q = step[FRACWIDTH+:BITWIDTH_OUT];
+                Q[k*BITWIDTH_OUT+:BITWIDTH_OUT] = step[FRACWIDTH+:BITWIDTH_OUT];
             end else begin
                 step = 'sd0;
                 Q[k*BITWIDTH_OUT+:BITWIDTH_OUT] = val;
