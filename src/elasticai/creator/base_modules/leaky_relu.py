@@ -3,10 +3,10 @@ from typing import Protocol
 import torch
 from torch import Tensor, nn
 
-from elasticai.creator.base_modules.math_operations import Quantize
+from elasticai.creator.base_modules.math_operations import QuantizeTruncate
 
 
-class MathOperations(Quantize, Protocol): ...
+class MathOperations(QuantizeTruncate, Protocol): ...
 
 
 class LeakyReLU(torch.nn.LeakyReLU):
@@ -15,6 +15,6 @@ class LeakyReLU(torch.nn.LeakyReLU):
         self._mathops = mathops
 
     def forward(self, input: Tensor) -> Tensor:
-        return self._mathops.quantize(
+        return self._mathops.quantize_truncate(
             nn.functional.leaky_relu(input, self.negative_slope)
         )
