@@ -1,3 +1,5 @@
+from typing import cast
+
 import pytest
 import torch
 from torch.nn.functional import conv1d
@@ -42,6 +44,18 @@ def bias_offset_in_lsb(bias: torch.Tensor | None, params: FxpParams) -> torch.Te
         return torch.zeros(OUT_CHANNELS, dtype=torch.float64)
     operations = nn_fxp.MathOperations(FxpArithmetic(params))
     return error_in_lsb(operations.quantize(bias), bias, params)
+
+
+def fold_batch_norm(
+    conv: torch.nn.Conv1d, batch_norm: torch.nn.BatchNorm1d
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Weight and bias of the single convolution which the hardware computes."""
+    running_mean = cast(torch.Tensor, batch_norm.running_mean)
+    running_var = cast(torch.Tensor, batch_norm.running_var)
+    scale = batch_norm.weight / torch.sqrt(running_var + batch_norm.eps)
+    conv_bias = 0.0 if conv.bias is None else conv.bias
+    bias = scale * (conv_bias - running_mean) + batch_norm.bias
+    return scale.view(-1, 1, 1) * conv.weight, bias
 
 
 def assert_unbiased(
@@ -131,10 +145,9 @@ def test_batch_normed_conv1d_error_against_torch(
         x_quantized = operations.quantize(x)
         actual = layer(x_quantized)
         expected = reference(x)
-        scale = batch_norm.weight / torch.sqrt(batch_norm.running_var + batch_norm.eps)
-        conv_bound = conv_bound_in_lsb(x_quantized, conv.weight, bias)
-        bound = scale.abs().view(1, -1, 1) * conv_bound + 0.5
-        offset = scale * bias_offset_in_lsb(conv.bias, params)
+        folded_weight, folded_bias = fold_batch_norm(conv, batch_norm)
+        bound = conv_bound_in_lsb(x_quantized, folded_weight, bias=True)
+        offset = bias_offset_in_lsb(folded_bias, params)
 
     assert_no_saturation(expected, bound, params)
     error = error_in_lsb(actual, expected, params)

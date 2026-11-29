@@ -22,6 +22,7 @@ class Conv1d(DesignCreatorModule, Conv1dBase):
         kernel_size: int | tuple[int],
         bias: bool = True,
         device: Any = None,
+        stride: int | tuple[int] = 1,
     ) -> None:
         self._params = FxpParams(total_bits=total_bits, frac_bits=frac_bits)
         self._config = FxpArithmetic(self._params)
@@ -31,6 +32,7 @@ class Conv1d(DesignCreatorModule, Conv1dBase):
             in_channels=in_channels,
             out_channels=out_channels,
             kernel_size=kernel_size,
+            stride=stride,
             bias=bias,
             device=device,
         )
@@ -44,10 +46,13 @@ class Conv1d(DesignCreatorModule, Conv1dBase):
         def flatten_tuple(x: int | tuple[int, ...]) -> int:
             return x[0] if isinstance(x, tuple) else x
 
-        bias = [0] * self.out_channels if self.bias is None else self.bias.tolist()
-        signed_int_weights = cast(
-            list[list[list[int]]], float_to_signed_int(self.weight.tolist())
+        weights = self._operations.quantize(self.weight).tolist()
+        bias = (
+            [0] * self.out_channels
+            if self.bias is None
+            else self._operations.quantize(self.bias).tolist()
         )
+        signed_int_weights = cast(list[list[list[int]]], float_to_signed_int(weights))
         signed_int_bias = cast(list[int], float_to_signed_int(bias))
 
         return Conv1dDesign(
@@ -60,6 +65,7 @@ class Conv1d(DesignCreatorModule, Conv1dBase):
             kernel_size=flatten_tuple(self.kernel_size),
             weights=signed_int_weights,
             bias=signed_int_bias,
+            stride=flatten_tuple(self.stride),
         )
 
     def create_testbench(self, name: str, uut: Conv1dDesign) -> Conv1dTestbench:

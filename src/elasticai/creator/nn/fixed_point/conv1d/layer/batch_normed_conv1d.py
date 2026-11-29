@@ -1,6 +1,7 @@
 from typing import Any, cast
 
 import torch
+from torch.nn.functional import conv1d
 
 from elasticai.creator.arithmetic import (
     FxpArithmetic,
@@ -30,9 +31,10 @@ class BatchNormedConv1d(DesignCreatorModule):
         device: Any = None,
     ) -> None:
         super().__init__()
-        self._config = FxpArithmetic(
-            FxpParams(total_bits=total_bits, frac_bits=frac_bits)
+        self._params = FxpParams(
+            total_bits=total_bits, frac_bits=frac_bits, signed=True
         )
+        self._config = FxpArithmetic(self._params)
         self._operations = MathOperations(config=self._config)
         self._signal_length = signal_length
         self._conv1d = Conv1dBase(
@@ -72,45 +74,70 @@ class BatchNormedConv1d(DesignCreatorModule):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         has_batches = x.dim() == 3
-
         if not has_batches:
             x = x.view(1, *x.shape)
-
-        x = self._conv1d(x)
-        x = self._batch_norm(x)
-        x = self._operations.quantize(x)
-
+        if self.training:
+            y = self._operations.quantize(self._batch_norm(self._conv1d(x)))
+        else:
+            y = self._forward_as_hardware(x)
         if not has_batches:
-            x = x.squeeze(dim=0)
+            y = y.squeeze(dim=0)
+        return y
 
-        return x
+    def _forward_as_hardware(self, x: torch.Tensor) -> torch.Tensor:
+        weights, bias = self._get_folded_params()
+        device = torch.device("cpu") if x.device.type == "mps" else x.device
+        y = conv1d(
+            input=x.to(device).double(),
+            weight=weights.to(device).double(),
+            bias=bias.to(device).double(),
+            stride=self._conv1d.stride,
+            padding=self._conv1d.padding,
+        )
+        return self._operations.quantize(y).to(device=x.device, dtype=x.dtype)
 
-    def create_design(self, name: str) -> Conv1dDesign:
-        def float_to_signed_int(value: float | list) -> int | list:
-            if isinstance(value, list):
-                return list(map(float_to_signed_int, value))
-            return self._operations.config.cut_as_integer(value)
-
-        def flatten_tuple(x: int | tuple[int, ...]) -> int:
-            return x[0] if isinstance(x, tuple) else x
-
+    def _get_folded_params(self) -> tuple[torch.Tensor, torch.Tensor]:
         bn_mean = cast(torch.Tensor, self._batch_norm.running_mean)
         bn_variance = cast(torch.Tensor, self._batch_norm.running_var)
         bn_epsilon = self._batch_norm.eps
+
         conv_weight = self._conv1d.weight
         conv_bias = (
-            torch.tensor([0] * self._conv1d.out_channels)
+            torch.zeros_like(bn_mean)
             if self._conv1d.bias is None
             else self._conv1d.bias
         )
 
         std = torch.sqrt(bn_variance + bn_epsilon)
-        weights = conv_weight / std
+        weights = conv_weight / std[:, None, None]
         bias = (conv_bias - bn_mean) / std
-
         if self._batch_norm.affine:
-            weights = (self._batch_norm.weight * weights.t()).t()
+            weights = self._batch_norm.weight[:, None, None] * weights
             bias = self._batch_norm.weight * bias + self._batch_norm.bias
+        return self._operations.quantize(weights), self._operations.quantize(bias)
+
+    def get_params(self) -> tuple[list[list[list[float]]], list[float]]:
+        weights, bias = self._get_folded_params()
+        return weights.tolist(), bias.tolist()
+
+    def get_params_quant(self) -> tuple[list[list[list[int]]], list[int]]:
+        weights, bias = self.get_params()
+        q_weights = [
+            [[self._config.cut_as_integer(w) for w in kernel] for kernel in channel]
+            for channel in weights
+        ]
+        q_bias = [self._config.cut_as_integer(b) for b in bias]
+        return q_weights, q_bias
+
+    def create_design(self, name: str) -> Conv1dDesign:
+        def flatten_tuple(x: int | tuple[int, ...]) -> int:
+            return x[0] if isinstance(x, tuple) else x
+
+        if self._conv1d.padding not in ((0,), "valid"):
+            raise NotImplementedError(
+                f"The hardware does not support padding, got {self._conv1d.padding}"
+            )
+        weights, bias = self.get_params_quant()
 
         return Conv1dDesign(
             name=name,
@@ -120,6 +147,7 @@ class BatchNormedConv1d(DesignCreatorModule):
             out_channels=self._conv1d.out_channels,
             signal_length=self._signal_length,
             kernel_size=flatten_tuple(self._conv1d.kernel_size),
-            weights=cast(list[list[list[int]]], float_to_signed_int(weights.tolist())),
-            bias=cast(list[int], float_to_signed_int(bias.tolist())),
+            weights=weights,
+            bias=bias,
+            stride=flatten_tuple(self._conv1d.stride),
         )

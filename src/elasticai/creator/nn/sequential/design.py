@@ -254,7 +254,7 @@ class Sequential(Design):
         layers = list(self._layers_with_feature_num())
         if not layers:
             raise NotImplementedError(
-                "The Verilog top-level needs a linear layer to know its sizes"
+                "The Verilog top-level needs a linear or convolution layer for its sizes"
             )
         if self._x_width != self._y_width:
             raise NotImplementedError(

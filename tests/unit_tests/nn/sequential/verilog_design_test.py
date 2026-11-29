@@ -5,7 +5,7 @@ import pytest
 
 from elasticai.creator.file_generation.on_disk_path import OnDiskPath
 from elasticai.creator.file_generation.savable import Path as SavablePath
-from elasticai.creator.nn.fixed_point import Linear, ReLU
+from elasticai.creator.nn.fixed_point import Conv1d, Linear, ReLU
 from elasticai.creator.nn.sequential.design import Sequential as SequentialDesign
 from elasticai.creator.nn.sequential.layer import Sequential
 from elasticai.creator.vhdl.auto_wire_protocols.port_definitions import create_port
@@ -60,6 +60,17 @@ def create_linear(in_features: int, out_features: int) -> Linear:
     )
 
 
+def create_conv1d(in_channels: int, out_channels: int, signal_length: int) -> Conv1d:
+    return Conv1d(
+        in_channels=in_channels,
+        out_channels=out_channels,
+        signal_length=signal_length,
+        kernel_size=3,
+        total_bits=8,
+        frac_bits=4,
+    )
+
+
 def port_declarations(verilog_code: str) -> list[tuple[str, ...]]:
     """Returns direction, sign, range and name of each port, ignoring wire/reg."""
     pattern = r"^\s*(input|output)\s+(?:wire|reg)\s+(signed\s+)?(\[[^\]]+\]\s+)?(\w+)"
@@ -99,8 +110,11 @@ class TestSequentialVerilogExport:
         [
             Sequential(create_linear(6, 4), ReLU(total_bits=8), create_linear(4, 2)),
             Sequential(Sequential(create_linear(6, 4)), create_linear(4, 2)),
+            Sequential(
+                create_conv1d(2, 3, 8), create_conv1d(3, 2, 6), create_linear(8, 2)
+            ),
         ],
-        ids=["flat", "nested"],
+        ids=["flat", "nested", "convolution"],
     )
     def test_each_module_is_defined_only_once(
         self, tmp_path: Path, model: Sequential
@@ -133,9 +147,16 @@ class TestSequentialVerilogExport:
         assert "parameter integer SIZE_OUTPUT = 2\n" in top
         assert (tmp_path / "sequential_0" / "sequential_0.v").is_file()
 
+    def test_sizes_are_taken_from_convolution_layers(self, tmp_path: Path) -> None:
+        model = Sequential(create_conv1d(2, 3, 8), create_conv1d(3, 2, 6))
+        model.create_design("net").save_to(tmp_path, take_vhdl=False)
+        top = (tmp_path / "net.v").read_text()
+        assert "parameter integer SIZE_INPUT = 16," in top
+        assert "parameter integer SIZE_OUTPUT = 8\n" in top
+
     def test_fails_without_linear_layer(self, tmp_path: Path) -> None:
         design = Sequential(ReLU(total_bits=8)).create_design("net")
-        with pytest.raises(NotImplementedError, match="needs a linear layer"):
+        with pytest.raises(NotImplementedError, match="linear or convolution layer"):
             design.save_to(tmp_path, take_vhdl=False)
 
     def test_fails_for_layer_without_verilog_export(self, tmp_path: Path) -> None:

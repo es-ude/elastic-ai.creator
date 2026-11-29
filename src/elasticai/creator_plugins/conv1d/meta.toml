@@ -1,0 +1,8 @@
+[[plugins]]
+name = "conv1d"
+version = "0.1"
+api_version = "0.1"
+target_runtime = "verilog"
+target_platform = "FPGA"
+generated = ["conv1d"]
+static_files = []

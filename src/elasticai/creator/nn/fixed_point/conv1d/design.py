@@ -1,5 +1,8 @@
-import math
+import os
+from pathlib import Path as FsPath
+from typing import cast
 
+from elasticai.creator.file_generation.on_disk_path import OnDiskPath
 from elasticai.creator.file_generation.savable import Path
 from elasticai.creator.file_generation.template import (
     InProjectTemplate,
@@ -36,6 +39,7 @@ class Conv1dDesign(Design, Conv1dDesignProtocol):
         kernel_size: int,
         weights: list[list[list[int]]],
         bias: list[int],
+        stride: int = 1,
     ) -> None:
         super().__init__(name=name)
         self._total_bits = total_bits
@@ -46,9 +50,10 @@ class Conv1dDesign(Design, Conv1dDesignProtocol):
         self._kernel_size = kernel_size
         self._weights = weights
         self._bias = bias
-        self.output_signal_length = math.floor(
-            self.input_signal_length - self.kernel_size + 1
-        )
+        self._stride = stride
+        self.output_signal_length = (
+            self.input_signal_length - self.kernel_size
+        ) // self.stride + 1
         self._port = create_port(
             x_width=self._total_bits,
             y_width=self._total_bits,
@@ -63,6 +68,18 @@ class Conv1dDesign(Design, Conv1dDesignProtocol):
     @property
     def kernel_size(self) -> int:
         return self._kernel_size
+
+    @property
+    def stride(self) -> int:
+        return self._stride
+
+    @property
+    def in_feature_num(self) -> int:
+        return self.in_channels * self.input_signal_length
+
+    @property
+    def out_feature_num(self) -> int:
+        return self.out_channels * self.output_signal_length
 
     @property
     def port(self) -> Port:
@@ -84,7 +101,89 @@ class Conv1dDesign(Design, Conv1dDesignProtocol):
                 result.extend(list_of_int)
         return result
 
-    def save_to(self, destination: Path) -> None:
+    def save_to(
+        self,
+        destination: Path | FsPath,
+        take_vhdl: bool = True,
+        num_mult: int = 1,
+        shared_destination: FsPath | None = None,
+    ) -> None:
+        """Writes the hardware description of the layer.
+
+        VHDL (`take_vhdl=True`) takes a `pathlib.Path` or a `Path` of the file
+        generation, e.g. an `OnDiskPath`, and only supports a stride of 1.
+        Verilog needs the path of a directory (`pathlib.Path` or `str`).
+        `num_mult` is the number of parallel multipliers and is only used for
+        Verilog. `shared_destination` is the Verilog folder for the modules which
+        several layers use (default: destination).
+        """
+        if take_vhdl:
+            if isinstance(destination, FsPath):
+                destination = OnDiskPath(
+                    destination.name, parent=destination.parent.as_posix()
+                )
+            self._save_to_vhdl(cast(Path, destination))
+        else:
+            self._save_to_verilog(destination, num_mult, shared_destination)
+
+    def _save_to_verilog(
+        self,
+        destination: Path | FsPath,
+        num_mult: int,
+        shared_destination: FsPath | None,
+    ) -> None:
+        from elasticai.creator.arithmetic import FxpConverter, FxpParams
+        from elasticai.creator_plugins.conv1d.utils import load_and_plugin
+        from elasticai.creator_plugins.mac.utils import estimate_bits_oversize
+
+        if not isinstance(destination, (str, os.PathLike)):
+            raise TypeError(
+                "The Verilog export needs a directory as pathlib.Path or str, "
+                f"got {type(destination).__name__}"
+            )
+        converter = FxpConverter(
+            FxpParams(
+                total_bits=self._total_bits, frac_bits=self._frac_bits, signed=True
+            )
+        )
+        load_and_plugin(
+            type="conv1d",
+            id=self.name,
+            params={
+                "BITWIDTH": self._total_bits,
+                "LENGTH": self.input_signal_length,
+                "CH_IN": self.in_channels,
+                "CH_OUT": self.out_channels,
+                "KERNEL_SIZE": self.kernel_size,
+                "STRIDE": self.stride,
+                "NUM_MULT": num_mult,
+                "BITS_SCALE_BIAS": self._frac_bits,
+                "BITS_SCALE_DOUT": self._frac_bits,
+                "BITS_OVERSIZE": estimate_bits_oversize(
+                    weights=[
+                        [value for kernel in kernels for value in kernel]
+                        for kernels in self._weights
+                    ],
+                    bias=self._bias,
+                    bitwidth=self._total_bits,
+                    bits_scale_bias=self._frac_bits,
+                    bits_scale_dout=self._frac_bits,
+                ),
+                "WEIGHTS": converter.integer_to_decimal_string_array_verilog(
+                    self._flatten_params(self._weights)
+                ),
+                "BIAS": converter.integer_to_decimal_string_array_verilog(self._bias),
+            },
+            packages=["conv1d"],
+            path2save=os.fspath(destination),
+            path2shared=shared_destination,
+        )
+
+    def _save_to_vhdl(self, destination: Path) -> None:
+        if self.stride != 1:
+            raise NotImplementedError(
+                f"The VHDL export only supports a stride of 1, got {self.stride}"
+            )
         warn_fxp_vhdl_deprecated(self.name)
         print(self.name)
         rom_name = dict(weights=f"{self.name}_w_rom", bias=f"{self.name}_b_rom")

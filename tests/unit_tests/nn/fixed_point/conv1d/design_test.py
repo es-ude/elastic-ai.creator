@@ -112,3 +112,24 @@ end architecture rtl;"""
     actual_code = saved_files["conv1d_b_rom.vhd"]
     print(actual_code)
     assert expected_code == actual_code
+
+
+def test_vhdl_export_rejects_stride() -> None:
+    design = Conv1dDesign(
+        name="conv1d",
+        total_bits=8,
+        frac_bits=4,
+        in_channels=1,
+        out_channels=1,
+        kernel_size=2,
+        signal_length=6,
+        weights=[[[1, 1]]],
+        bias=[1],
+        stride=2,
+    )
+    destination = InMemoryPath("conv1d", parent=None)
+
+    with pytest.raises(NotImplementedError, match="stride of 1"):
+        design.save_to(destination)
+
+    assert destination.children == {}
