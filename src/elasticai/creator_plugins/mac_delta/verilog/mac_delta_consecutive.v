@@ -3,6 +3,7 @@
 // Engineer:        AE
 // 
 // Create Date:     24.05.2026, 08:19
+// Last Change:     29.11.2026, 15:58:12
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Multiply-Accumulate Operator with Delta-compressed Weights
 // Target Devices:  FPGA / ASIC (call LUT-based multiplier with custom integration)
@@ -39,11 +40,10 @@ module MAC#(
 );
     // --- Local parameter for configuring the pipeline and parallisation of MAC
     localparam NUM_K_PIPELINE_STAGE = 4'd2;
-    localparam NUM_CYC_COMPLETE_WOPAD = INPUT_NUM_DATA / NUM_MULT_PARALLEL;
-    localparam NUM_ZERO_PADDING = INPUT_NUM_DATA - NUM_CYC_COMPLETE_WOPAD * NUM_MULT_PARALLEL;
-    localparam NUM_CYC_COMPLETE = (INPUT_NUM_DATA + NUM_ZERO_PADDING) / NUM_MULT_PARALLEL;
+    localparam NUM_CYC_COMPLETE = (INPUT_NUM_DATA + NUM_MULT_PARALLEL - 'd1) / NUM_MULT_PARALLEL;
+    localparam NUM_ZERO_PADDING = NUM_CYC_COMPLETE * NUM_MULT_PARALLEL - INPUT_NUM_DATA;
     localparam NUM_CYC_CNTSTOP = NUM_CYC_COMPLETE + NUM_K_PIPELINE_STAGE - 'd1;
-    localparam NUM_BITWIDTH_MAC = 2* INPUT_BITWIDTH + $clog2(INPUT_NUM_DATA);
+    localparam NUM_BITWIDTH_MAC = 2* INPUT_BITWIDTH + ((INPUT_NUM_DATA > 1) ? $clog2(INPUT_NUM_DATA) : 1);
 
     // --- Definition of Padded Input
     wire [(INPUT_NUM_DATA + NUM_ZERO_PADDING)* INPUT_BITWIDTH -'d1:0] padded_input_data, padded_input_wght;
@@ -58,6 +58,7 @@ module MAC#(
     // --- Definition of internal signals and register
     reg do_calc_dly;
     reg active_process;
+    reg is_aborted;
     reg [$clog2(NUM_CYC_CNTSTOP):0] cnt_cyc_calc;
     reg signed [INPUT_BITWIDTH-'d1:0] pipeline_input_a [NUM_MULT_PARALLEL-'d1:0];
     reg signed [INPUT_BITWIDTH-'d1:0] pipeline_input_b [NUM_MULT_PARALLEL-'d1:0];
@@ -70,7 +71,7 @@ module MAC#(
     wire do_shift_data, is_overflow, is_underflow;
     assign do_shift_data = !((cnt_cyc_calc == NUM_CYC_CNTSTOP - 'd1) || (cnt_cyc_calc == NUM_CYC_CNTSTOP));
 
-    assign DATA_RDY = !active_process;
+    assign DATA_RDY = EN && !active_process && !is_aborted;
     assign is_overflow = ~mac_out[NUM_BITWIDTH_MAC-'d1] && |mac_out[NUM_BITWIDTH_MAC-'d2:2*INPUT_BITWIDTH-'d1];
     assign is_underflow = mac_out[NUM_BITWIDTH_MAC-'d1] && ~&mac_out[NUM_BITWIDTH_MAC-'d2:2*INPUT_BITWIDTH-'d1];
 
@@ -114,6 +115,7 @@ module MAC#(
         if(!RSTN) begin
             do_calc_dly <= 1'd0;
             active_process <= 1'd0;
+            is_aborted <= 1'd0;
             cnt_cyc_calc <= 'd0;
             for(i0 = 'd0; i0 < NUM_MULT_PARALLEL; i0 = i0 + 'd1) begin
                 weight_decompressed[i0] = 'd0;
@@ -125,6 +127,7 @@ module MAC#(
         end else begin
             if(EN) begin
                 do_calc_dly <= DO_CALC;
+                if(!do_calc_dly && DO_CALC && !active_process) is_aborted <= 1'd0;
                 if((!do_calc_dly && DO_CALC) || active_process) begin
                     // --- State: Do Calculation
                     active_process <= (cnt_cyc_calc == NUM_CYC_CNTSTOP) ? 1'd0 : 1'd1;
@@ -149,6 +152,7 @@ module MAC#(
                     mac_out <= mac_out;
                 end
             end else begin
+                if(active_process) is_aborted <= 1'd1;
                 do_calc_dly <= 1'd0;
                 active_process <= 1'd0;
                 cnt_cyc_calc <= 'd0;
