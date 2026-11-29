@@ -2,11 +2,12 @@
 // Company:         University of Duisburg-Essen, Intelligent Embedded Systems Lab
 // Engineer:        AE
 //
-// Create Date:     17.02.2023 23:08:27
+// Create Date:     17.02.2023, 23:08:27
+// Last Change:     29.11.2026, 14:43:26
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Template for building a single-port BlockRAM on device
 // Target Devices:  ASIC / FPGA
-// Tool Versions:   1v0
+// Tool Versions:   1v1
 // Processing:      Data applied on posedge CLK_RAM
 // Dependencies:    None
 //
@@ -20,16 +21,15 @@
 
 
 module LUTROM #(
-    parameter BITWIDTH = 8,
-    parameter ROMWIDTH = 8
+    parameter integer BITWIDTH = 8,
+    parameter integer ROMWIDTH = 8
 )(
     input wire CLK_SYS,
     input wire EN,
-    input wire [$clog2(ROMWIDTH)-'d1:'d0] ADR,
-    output wire [BITWIDTH-'d1:'d0] DOUT
+        input wire [((ROMWIDTH > 1) ? $clog2(ROMWIDTH) : 1)-1:0] ADR,
+    output wire [BITWIDTH-1:0] DOUT
 );
-    localparam [BITWIDTH * ROMWIDTH - 'd1:0] LUTROM_DATA = {8'd7, 8'd6, 8'd5, 8'd4, 8'd3, 8'd2, 8'd1, 8'd0};
-
+    localparam [BITWIDTH * ROMWIDTH -1:0] LUTROM_DATA = { 8'd7, 8'd6, 8'd5, 8'd4, 8'd3, 8'd2, 8'd1, 8'd0 };
 
     assign DOUT = (EN) ? LUTROM_DATA[ADR*BITWIDTH+:BITWIDTH] : 'd0;
 
