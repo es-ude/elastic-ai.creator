@@ -5,8 +5,8 @@ import torch
 
 from elasticai.creator.base_modules.lstm import LSTM
 from elasticai.creator.base_modules.lstm_cell import LSTMCell
-from elasticai.creator.base_modules.math_operations_torch import TorchMathOperations
 from tests.tensor_test_case import TensorTestCase
+from tests.unit_tests.base_modules.lstm_cell_test import PlainOperations
 
 
 def create_lstm(
@@ -43,7 +43,7 @@ class OutputsZeroLSTMCell(LSTMCell):
             input_size=input_size,
             hidden_size=hidden_size,
             bias=bias,
-            operations=TorchMathOperations(),
+            operations=PlainOperations(),
             sigmoid_factory=torch.nn.Sigmoid,
             tanh_factory=torch.nn.Tanh,
         )
