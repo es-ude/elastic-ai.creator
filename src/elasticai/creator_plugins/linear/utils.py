@@ -13,6 +13,7 @@ def _load_and_plugin(
     params: dict[str, Any],
     packages: list,
     path2save: str | Path = get_path_to_build() / "build",
+    module_name: str = "",
 ) -> None:
     def _build_verilog_implementation(
         type: str, id: str, params: dict[str, Any]
@@ -21,7 +22,7 @@ def _load_and_plugin(
         return factory.graph(
             attributes=attribute(**params),
             type=type,
-            name=mod_name.lower(),
+            name=module_name or mod_name.lower(),
         )
 
     def _prepare_translator(plugin_types: list[str]) -> Ir2Verilog:
@@ -41,6 +42,32 @@ def _load_and_plugin(
         (build_dir / name).write_text("".join(content))
 
 
+def build_parameter_memory(
+    weights: list[list[int]], bias: list[int], bitwidth: int, num_mult: int
+) -> list[int]:
+    """Words of the BRAM of LINEAR_BRAM as unsigned integers in address order.
+
+    weights has one row per neuron, in the order of the software layer. As for
+    WEIGHTS and BIAS of LINEAR_ARRAY, the last row and the last value of a row
+    come first in hardware. Each neuron ends with its bias, followed by an unused
+    word if num_mult is 2.
+    """
+    minimum, maximum = -(1 << (bitwidth - 1)), (1 << (bitwidth - 1)) - 1
+
+    def to_word(value: int) -> int:
+        if not minimum <= value <= maximum:
+            raise ValueError(f"Value {value} does not fit into {bitwidth} bits")
+        return value & ((1 << bitwidth) - 1)
+
+    if len(weights) != len(bias):
+        raise ValueError("weights and bias need one entry per neuron")
+    words: list[int] = []
+    for row, offset in zip(reversed(weights), reversed(bias)):
+        words += [to_word(value) for value in reversed(row)]
+        words += [to_word(offset)] + [0] * (num_mult - 1)
+    return words
+
+
 def load_and_plugin(
     type: str,
     id: str,
@@ -52,16 +79,39 @@ def load_and_plugin(
     _load_and_plugin(
         type=type, id=id, params=params, packages=packages, path2save=path2save
     )
+    mac_params = {
+        key: params[key]
+        for key in (
+            "BITWIDTH",
+            "NUM_MULT",
+            "SIZE_INPUT",
+            "BITS_SCALE_BIAS",
+            "BITS_SCALE_DOUT",
+        )
+    }
+    if type in ("linear_bram", "linear_bram_pipelined"):
+        num_groups_neuron = params["SIZE_INPUT"] // params["NUM_MULT"] + 1
+        num_mac_words = params["SIZE_OUTPUT"] * num_groups_neuron
+        mac_type = "mac_bram"
+        mac_params["INDEX_BITWIDTH"] = (num_mac_words - 1).bit_length()
+        _load_and_plugin(
+            type="bram_dual_port",
+            id="",
+            params={
+                "BITWIDTH": params["BITWIDTH"],
+                "RAMWIDTH": num_mac_words * params["NUM_MULT"],
+                "DATAFILE": '""',
+            },
+            packages=["bram"],
+            path2save=path2save,
+            module_name="bram_dual",
+        )
+    else:
+        mac_type = "mac_array"
     _load_and_plugin(
-        type="mac_array",
+        type=mac_type,
         id="",
-        params={
-            "BITWIDTH": params["BITWIDTH"],
-            "NUM_MULT": params["NUM_MULT"],
-            "SIZE_INPUT": params["SIZE_INPUT"],
-            "BITS_SCALE_BIAS": params["BITS_SCALE_BIAS"],
-            "BITS_SCALE_DOUT": params["BITS_SCALE_DOUT"],
-        },
+        params=mac_params,
         packages=["mac"],
         path2save=path2save,
     )

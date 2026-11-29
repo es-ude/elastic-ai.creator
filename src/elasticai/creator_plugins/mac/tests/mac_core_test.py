@@ -97,6 +97,7 @@ async def mac_calculation(
     dut.EN.value = 0
     dut.DO_CALC.value = 0
     dut.DO_CLEAR.value = 0
+    dut.DO_BIAS.value = 0
     dut.IN_BIAS.value = 0
     dut.IN_WEIGHTS.value = 0
     dut.IN_DATA.value = 0

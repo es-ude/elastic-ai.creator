@@ -38,9 +38,10 @@ def estimate_bits_oversize(
     """
     input_min = -(1 << (bitwidth - 1))
     input_max = (1 << (bitwidth - 1)) - 1
+    round_half = (1 << bits_scale_dout) >> 1
     width = 0
     for row, offset in zip(weights, bias, strict=True):
-        start = offset << bits_scale_bias
+        start = (offset << bits_scale_bias) + round_half
         high = start + sum(max(w * input_min, w * input_max) for w in row)
         low = start + sum(min(w * input_min, w * input_max) for w in row)
         width = max(width, _signed_width(high), _signed_width(low))

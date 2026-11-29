@@ -3,18 +3,21 @@
 // Engineer:        AE
 // 
 // Create Date:     17.01.2025 08:11:51
+// Last Change:     29.11.2026, 15:59:48
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Computation Core for Multiply-Accumulate Operator
 // Target Devices:  FPGA / ASIC (call LUT-based multiplier with custom integration)
-// Tool Versions:   1v1
+// Tool Versions:   1v2
 // Description:     Performing a MAC Operation on Device (with Clamping, Pipelined Multiplier and Parallization)
 // Processing:      Data applied on posedge clk
 //                  First cycle with DO_CALC --> Reset MAC output, add bias and stream data into pipeline
 //                  After first cycle --> pipelined MAC operation
+//                  The output is rounded half up: half an output LSB is loaded together with the bias,
+//                  then BITS_SCALE_DOUT bits are cut off
 // Dependencies:    If you want to have a high-speed version, enable the output pipeline buffer to achieve higher clocks (latency += 1 cycle)
 //
 // State: 	        Works!
-// Improvements:    Add a bias on output to reduce truncating errors
+// Improvements:    None
 // Parameters:      BITWIDTH        --> Bitwidth of input data
 //                  NUM_MULT        --> Number of used multiplier in parallel
 //                  BITS_OVERSIZE   --> Number of bits to oversize the sum unit
@@ -35,6 +38,7 @@ module MAC_CORE#(
     input wire EN,
     input wire DO_CALC,
     input wire DO_CLEAR,
+    input wire DO_BIAS,
     input wire signed [BITWIDTH-1:0] IN_BIAS,
     input wire signed [BITWIDTH * NUM_MULT-1:0] IN_WEIGHTS,
     input wire signed [BITWIDTH * NUM_MULT-1:0] IN_DATA,
@@ -52,6 +56,22 @@ module MAC_CORE#(
     reg signed [NUM_BITWIDTH_MAC-1:0] mac_out;
     reg signed [NUM_BITWIDTH_MAC-1:0] sum_pipeline;
     wire is_overflow, is_underflow;
+    reg pipeline_is_bias;
+    wire signed [NUM_BITWIDTH_MAC-1:0] pipeline_bias, summand;
+
+    localparam [NUM_BITWIDTH_MAC-1:0] ROUND_HALF = (BITS_SCALE_DOUT > 0) ? (1 << (BITS_SCALE_DOUT - 1)) : 0;
+    wire [NUM_BITWIDTH_MAC-1:0] scaled_bias, load_value;
+    assign scaled_bias = {{(BITS_BIAS_UPPER){IN_BIAS[BITWIDTH-1]}}, IN_BIAS, {(BITS_SCALE_BIAS){1'b0}}};
+    generate
+        if (BITS_SCALE_DOUT <= BITS_SCALE_BIAS) begin : g_round_in_zero_bits
+            assign load_value = scaled_bias | ROUND_HALF;
+        end else begin : g_round_with_adder
+            assign load_value = scaled_bias + ROUND_HALF;
+        end
+    endgenerate
+
+    assign pipeline_bias = {{(BITS_BIAS_UPPER){pipeline_input_a[0][BITWIDTH-'d1]}}, pipeline_input_a[0], {(BITS_SCALE_BIAS){1'b0}}};
+    assign summand = (pipeline_is_bias) ? pipeline_bias : sum_pipeline;
 
     assign is_overflow = !mac_out[NUM_BITWIDTH_MAC-1] && |mac_out[NUM_BITWIDTH_MAC-2:BITWIDTH+BITS_SCALE_DOUT-1];
     assign is_underflow = mac_out[NUM_BITWIDTH_MAC-1] && ~&mac_out[NUM_BITWIDTH_MAC-2:BITWIDTH+BITS_SCALE_DOUT-1];
@@ -91,6 +111,7 @@ module MAC_CORE#(
                 pipeline_input_b[i0] <= 'sd0;
                 //pipeline_output[i0] <= 'sd0;
             end
+            pipeline_is_bias <= 1'b0;
             mac_out <= 'sd0;
         end else begin
             if(EN && DO_CALC) begin
@@ -100,7 +121,8 @@ module MAC_CORE#(
                     pipeline_input_b[i0] <= IN_DATA[i0 * BITWIDTH+: BITWIDTH];
                     //pipeline_output[i0] <= mult_output[i0];
                 end
-                mac_out <= ((DO_CLEAR) ? {{(BITS_BIAS_UPPER){IN_BIAS[BITWIDTH-'d1]}}, IN_BIAS, {(BITS_SCALE_BIAS){1'b0}}} : mac_out) + sum_pipeline;
+                pipeline_is_bias <= DO_BIAS;
+                mac_out <= ((DO_CLEAR) ? load_value : mac_out) + summand;
             end else begin
                 // --- State: Hold data
                 for(i0 = 'd0; i0 < NUM_MULT; i0 = i0 + 'd1) begin
@@ -108,6 +130,7 @@ module MAC_CORE#(
                     pipeline_input_b[i0] <= 'sd0;
                     //pipeline_output[i0] <= mult_output[i0];
                 end
+                pipeline_is_bias <= 1'b0;
                 mac_out <= mac_out;
             end
         end

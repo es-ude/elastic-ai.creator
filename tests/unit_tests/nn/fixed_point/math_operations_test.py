@@ -56,5 +56,5 @@ class FixedPointMathOperationsTest(TensorTestCase):
     def test_quantize(self) -> None:
         a = torch.tensor([-0.5, 1.5, 0.5, 0.65])
         actual = self.operations.quantize(a)
-        expected = [-0.5, 1.5, 0.5, 0.5]
+        expected = [-0.5, 1.5, 0.5, 0.75]
         self.assertTensorEqual(expected, actual)

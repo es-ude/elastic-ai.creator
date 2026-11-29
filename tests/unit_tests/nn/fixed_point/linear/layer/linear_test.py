@@ -163,14 +163,14 @@ def test_overflow_behaviour() -> None:
     assert expected == actual
 
 
-def test_underflow_behaviour() -> None:
+def test_output_is_rounded_half_up() -> None:
     linear = LinearCreator(
         total_bits=4, frac_bits=1, in_features=1, out_features=1, bias=False
     )
     linear.weight.data = torch.ones_like(linear.weight.data) * 0.5
 
     inputs = torch.tensor([0.5])
-    expected = [0.0]
+    expected = [0.5]
     actual = linear(inputs).tolist()
 
     assert expected == actual

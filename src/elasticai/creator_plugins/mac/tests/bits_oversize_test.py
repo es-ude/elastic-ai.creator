@@ -30,6 +30,20 @@ def test_limits_of_the_accumulator(
     assert actual == expected
 
 
+@pytest.mark.parametrize("bits_scale_dout, expected", [(0, 0), (7, 1)])
+def test_rounding_needs_space_in_the_accumulator(
+    bits_scale_dout: int, expected: int
+) -> None:
+    actual = estimate_bits_oversize(
+        [[-128, -127]],
+        [127],
+        bitwidth=8,
+        bits_scale_bias=0,
+        bits_scale_dout=bits_scale_dout,
+    )
+    assert actual == expected
+
+
 def test_small_weights_need_less_than_the_worst_case() -> None:
     weights = [[100] * 10 + [0] * 54]
     actual = estimate_bits_oversize(
@@ -91,8 +105,9 @@ def test_is_safe_and_minimal_for_all_inputs(seed: int) -> None:
         bits_scale_dout=bits_scale,
     )
 
+    round_half = 1 << (bits_scale - 1)
     sums = [
-        (offset << bits_scale) + sum(w * x for w, x in zip(row, data))
+        (offset << bits_scale) + round_half + sum(w * x for w, x in zip(row, data))
         for row, offset in zip(weights, bias)
         for data in product(range(-8, 8), repeat=size_input)
     ]

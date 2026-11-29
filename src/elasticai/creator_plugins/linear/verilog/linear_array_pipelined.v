@@ -3,11 +3,13 @@
 // Engineer:        AE
 //
 // Create Date:     24.09.2026, 16:12:34
+// Last Change:     29.11.2026, 15:58:12
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Template of a linear / fully connected layer (only inference, pipelined)
 // Target Devices:  FPGA
 // Tool Versions:   1v0
-// Processing:
+// Processing:      DATA_OUT is an own register which keeps the last complete result. DATA_VALID is
+//                  low while EN is low and after an aborted run, see linear_array.
 // Dependencies:    MAC operator, multipliers (DSP, LUT), linear_array
 //
 // State: 	        Not tested!
@@ -64,10 +66,10 @@ module LINEAR_ARRAY_PIPELINED#(
 
     always@(posedge CLK_SYS) begin
         if(~RSTN) begin
-            linear_done_dly <= 1'd0;
+            linear_done_dly <= 1'd1;
             DATA_OUT <= 'd0;
         end else begin
-            linear_done_dly <= linear_done;
+            linear_done_dly <= (EN) ? linear_done : linear_done_dly;
             DATA_OUT <= (linear_done && !linear_done_dly) ? linear_dout : DATA_OUT;
         end
     end

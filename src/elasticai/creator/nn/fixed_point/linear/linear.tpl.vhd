@@ -37,20 +37,13 @@ architecture rtl of ${layer_name} is
         x0: in signed(2*DATA_WIDTH-1 downto 0)
     ) return signed is
         variable TEMP0 : signed(DATA_WIDTH-1 downto 0) := (others => '0');
-        variable TEMP1 : signed(FRAC_WIDTH-1 downto 0) := (others => '0');
     begin
         TEMP0 := x0(DATA_WIDTH+FRAC_WIDTH-1 downto FRAC_WIDTH);
-        TEMP1 := x0(FRAC_WIDTH-1 downto 0);
 
         if (x0(2*DATA_WIDTH-1) = '1' and TEMP0(DATA_WIDTH-1) = '0') then
             TEMP0 := ('1', others => '0');
         elsif (x0(2*DATA_WIDTH-1) = '0' and TEMP0(DATA_WIDTH-1) = '1') then
             TEMP0 := ('0', others => '1');
-        else
-            if TEMP0(DATA_WIDTH-1) = '1' and TEMP1 /= 0 then
-                TEMP0 := TEMP0;
-                --TEMP0 := TEMP0 + 1;
-            end if;
         end if;
         return TEMP0;
     end function;
@@ -73,6 +66,8 @@ architecture rtl of ${layer_name} is
     -----------------------------------------------------------
     -- Process
     -----------------------------------------------------------
+    constant HALF_LSB : signed(2*DATA_WIDTH-1 downto 0) := SHIFT_RIGHT(SHIFT_LEFT(TO_SIGNED(1, 2*DATA_WIDTH), FRAC_WIDTH), 1);
+
     signal addr_w   : unsigned(log2(IN_FEATURE_NUM*OUT_FEATURE_NUM)-1 downto 0) := (others => '0');
     signal addr_b   : unsigned(Y_ADDR_WIDTH-1 downto 0) := (others => '0');
     signal addr_x   : unsigned(X_ADDR_WIDTH-1 downto 0) := (others => '0');
@@ -80,7 +75,7 @@ architecture rtl of ${layer_name} is
     signal rom_p        : std_logic_vector(DATA_WIDTH-1 downto 0) := (others => '0');
     signal fxp_x, fxp_p : signed(DATA_WIDTH-1 downto 0) := (others=>'0');
     signal buf_x, buf_p : signed(DATA_WIDTH-1 downto 0) := (others=>'0');
-    signal mac_y        : signed(2*DATA_WIDTH-1 downto 0) := (others=>'0');
+    signal mac_y        : signed(2*DATA_WIDTH-1 downto 0) := HALF_LSB;
     signal enable_mac, reset_mac, done_int : std_logic;
 
     -- simple solution for the output buffer
@@ -104,12 +99,12 @@ begin
             if (enable_mac = '0') then
                 buf_x <= (others => '0');
                 buf_p <= (others => '0');
-                mac_y <= (others => '0');
+                mac_y <= HALF_LSB;
             else
                 if (reset_mac = '1') then
                     buf_x <= (others => '0');
                     buf_p <= (others => '0');
-                    mac_y <= (others => '0');
+                    mac_y <= HALF_LSB;
                     y_ram(to_integer(unsigned(addr_b))) <= std_logic_vector(FXP_ROUNDING(mac_y + buf_p * buf_x + SHIFT_LEFT(RESIZE(fxp_p, 2*DATA_WIDTH), FRAC_WIDTH)));
                 else
                     buf_x <= fxp_x;

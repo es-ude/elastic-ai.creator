@@ -3,10 +3,10 @@ from typing import Protocol
 import torch
 from torch import Tensor, nn
 
-from elasticai.creator.base_modules.math_operations import Quantize
+from elasticai.creator.base_modules.math_operations import QuantizeTruncate
 
 
-class MathOperations(Quantize, Protocol): ...
+class MathOperations(QuantizeTruncate, Protocol): ...
 
 
 class PReLU(torch.nn.PReLU):
@@ -24,5 +24,5 @@ class PReLU(torch.nn.PReLU):
         self._mathops = mathops
 
     def forward(self, input: Tensor) -> Tensor:
-        weight = self._mathops.quantize(self.weight)
-        return self._mathops.quantize(nn.functional.prelu(input, weight))
+        weight = self._mathops.quantize_truncate(self.weight)
+        return self._mathops.quantize_truncate(nn.functional.prelu(input, weight))
