@@ -3,10 +3,11 @@
 // Engineer:        AE
 // 
 // Create Date:     12.07.2026 18:15:33
+// Last Change:     29.11.2026, 16:37:12
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Multiply-Accumulate Operator for Array Processing with Delta-Weights
 // Target Devices:  FPGA / ASIC (call LUT-based multiplier with custom integration)
-// Tool Versions:   1v1
+// Tool Versions:   1v2
 // Description:     Performing a MAC Operation on Device (with Clamping, Pipelined Multiplier and Parallisation)
 // Processing:      Data applied on posedge clk
 //                  First cycle with DO_CALC --> Reset MAC output, add bias and stream data into pipeline
@@ -42,14 +43,15 @@ module MAC_DELTA#(
     output wire DATA_RDY
 );
     localparam NUM_K_PIPELINE_STAGE = 4'd2;
-    localparam NUM_CYC_COMPLETE_WOPAD = INPUT_NUM_DATA / NUM_MULT_PARALLEL;
-    localparam NUM_ZERO_PADDING = (NUM_K_PIPELINE_STAGE * NUM_MULT_PARALLEL) + (INPUT_NUM_DATA - NUM_CYC_COMPLETE_WOPAD * NUM_MULT_PARALLEL);
-    localparam NUM_CYC_COMPLETE = (INPUT_NUM_DATA + NUM_ZERO_PADDING) / NUM_MULT_PARALLEL;
+    localparam NUM_CYC_DATA = (INPUT_NUM_DATA + NUM_MULT_PARALLEL - 'd1) / NUM_MULT_PARALLEL;
+    localparam NUM_CYC_COMPLETE = NUM_CYC_DATA + NUM_K_PIPELINE_STAGE;
+    localparam NUM_ZERO_PADDING = NUM_CYC_COMPLETE * NUM_MULT_PARALLEL - INPUT_NUM_DATA;
     localparam NUM_CYC_CNTSTOP = NUM_CYC_COMPLETE - 'd1;
 
     // --- Definition of internal signals and register
     reg do_calc_dly;
     reg active_process;
+    reg is_aborted;
     reg [$clog2(NUM_CYC_CNTSTOP):0] cnt_cyc_calc;
 
     // --- Definition of Padded Input
@@ -74,13 +76,13 @@ module MAC_DELTA#(
     wire do_operation;
 
     assign do_operation = active_process;
-    assign DATA_RDY = !active_process;
+    assign DATA_RDY = EN && !active_process && !is_aborted;
 
     MAC_DELTA_CORE#(
         .INPUT_BITWIDTH(INPUT_BITWIDTH),
         .INPUT_DELTAWIDTH(INPUT_DELTAWIDTH),
         .NUM_MULT_PARALLEL(NUM_MULT_PARALLEL),
-        .NUM_SUM_OVERSIZE($clog2(INPUT_NUM_DATA)),
+        .NUM_SUM_OVERSIZE((INPUT_NUM_DATA > 1) ? $clog2(INPUT_NUM_DATA) : 1),
         .DELTA_MODE(DELTA_MODE)
     ) MAC_UNIT (
         .CLK_SYS(CLK_SYS),
@@ -101,11 +103,13 @@ module MAC_DELTA#(
             active_process <= 1'd0;
             cnt_cyc_calc <= 'd0;
             do_calc_dly <= 1'd0;
+            is_aborted <= 1'd0;
         end else begin
             if(!EN) begin
                 active_process <= 1'd0;
                 cnt_cyc_calc <= 'd0;
                 do_calc_dly <= 1'd0;
+                if(active_process) is_aborted <= 1'd1;
             end else if(active_process) begin
                 // --- State: Do Calculation
                 active_process <= !(cnt_cyc_calc == NUM_CYC_CNTSTOP);
@@ -114,6 +118,7 @@ module MAC_DELTA#(
             end else begin
                 // --- State: Hold data
                 active_process <= !do_calc_dly && DO_CALC;
+                if(!do_calc_dly && DO_CALC) is_aborted <= 1'd0;
                 cnt_cyc_calc <= 'd0;
                 do_calc_dly <= DO_CALC;
             end

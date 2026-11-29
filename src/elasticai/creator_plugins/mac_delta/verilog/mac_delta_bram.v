@@ -3,10 +3,11 @@
 // Engineer:        AE
 // 
 // Create Date:     13.07.2026 09:22:58
+// Last Change:     29.11.2026, 16:37:20
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Multiply-Accumulate Operator for BRAM Processing with Delta-Weights
 // Target Devices:  FPGA / ASIC (call LUT-based multiplier with custom integration)
-// Tool Versions:   1v1
+// Tool Versions:   1v2
 // Description:     Performing a MAC Operation on Device (with Clamping, Pipelined Multiplier and Parallisation)
 // Processing:      Data applied on posedge clk
 //                  BRAM with one cycle read latency, in idle the initial weight is addressed
@@ -59,6 +60,7 @@ module MAC_DELTA#(
     // --- Definition of internal signals and register
     reg do_calc_dly;
     reg do_operation;
+    reg is_aborted;
     reg [$clog2(NUM_CYC_CNTSTOP):0] cnt_cyc_calc;
 
     // --- Interfacing the BRAM with the MAC core
@@ -96,13 +98,13 @@ module MAC_DELTA#(
     end
 
     // --- Computing the math operation
-    assign DATA_RDY = !do_operation;
+    assign DATA_RDY = EN && !do_operation && !is_aborted;
 
     MAC_DELTA_CORE#(
         .INPUT_BITWIDTH(INPUT_BITWIDTH),
         .INPUT_DELTAWIDTH(INPUT_DELTAWIDTH),
         .NUM_MULT_PARALLEL(NUM_MULT_PARALLEL),
-        .NUM_SUM_OVERSIZE($clog2(INPUT_NUM_DATA)),
+        .NUM_SUM_OVERSIZE((INPUT_NUM_DATA > 1) ? $clog2(INPUT_NUM_DATA) : 1),
         .DELTA_MODE(DELTA_MODE)
     ) MAC_UNIT (
         .CLK_SYS(CLK_SYS),
@@ -123,11 +125,13 @@ module MAC_DELTA#(
             do_operation <= 1'd0;
             cnt_cyc_calc <= 'd0;
             do_calc_dly <= 1'd0;
+            is_aborted <= 1'd0;
         end else begin
             if(!EN) begin
                 do_operation <= 1'd0;
                 cnt_cyc_calc <= 'd0;
                 do_calc_dly <= 1'd0;
+                if(do_operation) is_aborted <= 1'd1;
             end else if(do_operation) begin
                 // --- State: Do Calculation
                 do_operation <= !(cnt_cyc_calc == NUM_CYC_CNTSTOP);
@@ -136,6 +140,7 @@ module MAC_DELTA#(
             end else begin
                 // --- State: Hold data
                 do_operation <= !do_calc_dly && DO_CALC;
+                if(!do_calc_dly && DO_CALC) is_aborted <= 1'd0;
                 cnt_cyc_calc <= 'd0;
                 do_calc_dly <= DO_CALC;
             end
