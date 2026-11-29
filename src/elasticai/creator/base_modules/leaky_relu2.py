@@ -5,12 +5,12 @@ from torch import Tensor, nn
 
 from elasticai.creator.base_modules.math_operations import (
     ParamExponent,
-    Quantize,
+    QuantizeTruncate,
     TwosScale,
 )
 
 
-class MathOperations(Quantize, TwosScale, ParamExponent, Protocol): ...
+class MathOperations(QuantizeTruncate, TwosScale, ParamExponent, Protocol): ...
 
 
 class LeakyReLU2(torch.nn.LeakyReLU):
@@ -30,7 +30,9 @@ class LeakyReLU2(torch.nn.LeakyReLU):
     def _quantize_weights_to_twos(self) -> Tensor:
         e_weight = self._get_weight_exponent()
         weight = self._mathops.twos_scaling(e_weight)
-        return self._mathops.quantize(weight)
+        return self._mathops.quantize_truncate(weight)
 
     def forward(self, input: Tensor) -> Tensor:
-        return self._mathops.quantize(nn.functional.leaky_relu(input, self.slope))
+        return self._mathops.quantize_truncate(
+            nn.functional.leaky_relu(input, self.slope)
+        )
