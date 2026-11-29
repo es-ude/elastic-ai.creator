@@ -14,10 +14,11 @@ def translate_path_to_int(path: Path) -> int:
 
 def write_mem_file(path: Path, data: list[int], bitwidth: int) -> None:
     hex_digits = (bitwidth + 3) // 4
+    mask = (1 << bitwidth) - 1
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path.as_posix(), "w") as f:
         for value in data:
-            f.write(f"{value:0{hex_digits}x}\n")
+            f.write(f"{value & mask:0{hex_digits}x}\n")
         f.close()
 
 
