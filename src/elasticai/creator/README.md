@@ -6,12 +6,12 @@ This page gives an overview of the number formats and layers of
 
 ## Number formats
 
-| Number format                       | Package          | Quantization                                                                                                                                                                            | Layers               | Hardware export      |
-|-------------------------------------|------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------|----------------------|
-| Fixed-point (FxP)                   | `nn.fixed_point` | One signed format, given by `total_bits` and `frac_bits`. Values are clamped and rounded down. The gradient passes straight through the rounding.                                       | yes                  | VHDL, partly Verilog |
-| Integer-only                        | `nn.integer`     | Scale and zero point per quantized tensor, with `quant_bits` bits. Symmetric or asymmetric, signed or unsigned (`QParams`). After `precompute()`, `int_forward` computes with integers. | yes                  | VHDL                 |
-| Integer-only, mixed precision (MPQ) | `nn.integer.MPQ` | Like integer-only. A layer either takes over the input parameters of the previous layer (`inheritance`) or requantizes to its own (`requantizer`).                                      | yes (subset)         | VHDL                 |
-| Binary                              | `nn.binary`      | Values are -1 or +1 (sign, 0 gives +1). The gradient passes for inputs in [-1, 1].                                                                                                      | math operations only | none                 |
+| Number format                       | Package          | Quantization                                                                                                                                                                                                                                            | Layers               | Hardware export      |
+|-------------------------------------|------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------|----------------------|
+| Fixed-point (FxP)                   | `nn.fixed_point` | One signed format, given by `total_bits` and `frac_bits`. Values are clamped and rounded half up. `HardSigmoid`, `LeakyReLU`, `LeakyReLU2`, `PReLU` and `PReLU2` round down, as their hardware does. The gradient passes straight through the rounding. | yes                  | VHDL, partly Verilog |
+| Integer-only                        | `nn.integer`     | Scale and zero point per quantized tensor, with `quant_bits` bits. Symmetric or asymmetric, signed or unsigned (`QParams`). After `precompute()`, `int_forward` computes with integers.                                                                 | yes                  | VHDL                 |
+| Integer-only, mixed precision (MPQ) | `nn.integer.MPQ` | Like integer-only. A layer either takes over the input parameters of the previous layer (`inheritance`) or requantizes to its own (`requantizer`).                                                                                                      | yes (subset)         | VHDL                 |
+| Binary                              | `nn.binary`      | Values are -1 or +1 (sign, 0 gives +1). The gradient passes for inputs in [-1, 1].                                                                                                                                                                      | math operations only | none                 |
 
 `nn.binary` has no layers of its own. Its `MathOperations` can be passed to the
 layers in [`base_modules`](base_modules) which accept an `operations` or
@@ -111,8 +111,37 @@ How to read the tables:
 
 | Layer | FxP | Integer-only | Integer-only MPQ |
 |---|---|---|---|
-| Sequential | `Sequential`, from `elasticai.creator.nn`: VHDL | `Sequential` (`sequential`): VHDL | `Sequential` (`sequential`): VHDL |
+| Sequential | `Sequential`, from `elasticai.creator.nn`: VHDL; Verilog without connections between the layers | `Sequential` (`sequential`): VHDL | `Sequential` (`sequential`): VHDL |
 | Identity | `BufferedIdentity`, `BufferlessIdentity`, from `elasticai.creator.nn`: VHDL | – | – |
+
+### Using `Sequential` for hardware
+
+`elasticai.creator.nn.Sequential` can create a hardware design of a whole network:
+
+* All its modules have to be layers of this library.
+* `model(x)` runs the layers one after another, as in PyTorch.
+* `create_design(name)` creates the designs of all layers. A layer is named by
+  its class name and a counter per class (`linear_0`, `relu_0`, `linear_1`).
+* `save_to(destination)` writes the files. The top-level entity gets the `name`
+  given to `create_design`.
+* Only linear chains of layers are supported. Skip and residual connections are
+  not possible with this container.
+
+For the example in the [main README](../../../README.md#using-sequential), the
+VHDL export creates one directory for each layer and the file which connects them:
+
+```text
+build/
+├── my_network.vhd
+├── linear_0/
+│   ├── linear_0.vhd
+│   └── linear_0_rom.vhd
+├── linear_1/
+│   ├── linear_1.vhd
+│   └── linear_1_rom.vhd
+└── relu_0/
+    └── relu_0.vhd
+```
 
 ## Hardware plugins
 
@@ -120,30 +149,37 @@ Hardware building blocks live in
 [`elasticai/creator_plugins`](../creator_plugins). Not every block belongs to a
 layer above.
 
-| Plugin                                                                                                       | Language | Content                                                                                            |
-|--------------------------------------------------------------------------------------------------------------|----------|----------------------------------------------------------------------------------------------------|
-| `act_func`                                                                                                   | Verilog  | Activation functions, including precomputed scalar and look-up table                               |
-| `linear`                                                                                                     | Verilog  | Linear layer, also pipelined                                                                       |
-| `mac`, `mac_delta`                                                                                           | Verilog  | Multiply-accumulate operators                                                                      |
-| `multipliers`                                                                                                | Verilog  | DSP, LUT and Booth multipliers                                                                     |
-| `adders`                                                                                                     | Verilog  | Ripple-carry adders                                                                                |
-| `bram`                                                                                                       | Verilog  | Single and dual port BRAM, LUT ROM                                                                 |
-| `peripherie`                                                                                                 | Verilog  | Measurement trigger                                                                                |
-| `combinatorial`, `lutron`, `shift_register`, `skeleton`, `sliding_window`, `xnor_popcount_mac`, `middleware` | VHDL     | See the [plugin documentation](../../../docs/plugins/index.md) and the README files of the plugins |
+| Plugin                                                                                                                         | Language | Content                                                                                                                                                                                               |
+|--------------------------------------------------------------------------------------------------------------------------------|----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `act_func`                                                                                                                     | Verilog  | Activation functions, including precomputed scalar and look-up table                                                                                                                                  |
+| `linear`                                                                                                                       | Verilog  | Linear layer with the weights as constants (`LINEAR_ARRAY`) or in a BRAM (`LINEAR_BRAM`), both also pipelined, see [Linear layers in Verilog](../../../docs/plugins/linear.md). Fixed-point converter |
+| `mac`, `mac_delta`                                                                                                             | Verilog  | Multiply-accumulate operators for arrays and BRAM, `mac_delta` with delta-compressed weights                                                                                                          |
+| `multipliers`                                                                                                                  | Verilog  | DSP, LUT, Booth and Dadda multipliers                                                                                                                                                                 |
+| `adders`                                                                                                                       | Verilog  | Half, full and ripple-carry adders                                                                                                                                                                    |
+| `bram`                                                                                                                         | Verilog  | Single and dual port BRAM, LUT ROM                                                                                                                                                                    |
+| `peripherie`                                                                                                                   | Verilog  | Measurement trigger                                                                                                                                                                                   |
+| `combinatorial`, `grouped_filter`, `lutron`, `shift_register`, `skeleton`, `sliding_window`, `xnor_popcount_mac`, `middleware` | VHDL     | See the [plugin documentation](../../../docs/plugins/index.md) and the README files of the plugins                                                                                                    |
+| `time_multiplexed_sequential`                                                                                                  | –        | Lowers sequential networks from the high-level to the low-level IR                                                                                                                                    |
+| `quantized_grads`                                                                                                              | Python   | Emulates training with quantized gradients                                                                                                                                                            |
 
 ## Known limitations
 
 - **`Sequential` and Verilog:** the top-level design for Verilog only provides
-  the ports of `LINEAR_ARRAY`. The layers are not connected yet.
-- **FxP weight export:** `Linear` and `Conv1d` round the weights down in
-  `forward`, but cut them towards zero for the export. Negative weights which
-  are not on the fixed-point grid then differ by one step in hardware. Quantize
-  the weights before the export, as in the example of the main README.
-- **Verilog `Linear`:** the module does not elaborate with Icarus Verilog for
-  `out_features=1`. `in_features` has to be divisible by `num_mult`, which is
-  not checked. The accumulator can overflow for large weights and inputs.
+  the ports of `LINEAR_ARRAY`. The layers are not connected yet. `num_mult` and
+  `use_bram` cannot be set through `Sequential`. The export raises a
+  `NotImplementedError` if a layer has no Verilog export. Each linear layer
+  folder has its own copy of shared modules such as `MAC` and `MAC_CORE`, so
+  they are defined several times if all files are added to one project.
+- **FxP parameter export:** `Linear` and `BatchNormedLinear` quantize weights
+  and bias before the export. `Conv1d`, `FixedPointLSTMWithHardActivations` and
+  `PReLU` cut their parameters towards zero instead, while `forward` rounds half
+  up (`PReLU` rounds the slope down). Values which are not on the fixed-point
+  grid can then differ by one step in hardware. Quantizing the parameters before
+  the export avoids this.
+- **Verilog `Linear`:** `num_mult` has to divide `in_features`, and
+  `use_bram=True` only supports 1 or 2. Other values raise a `ValueError`.
 - **`BatchNormedConv1d`:** `create_design` fails with a `RuntimeError`.
-- **`GRUCell`:** its design refers to a template which is missing.
+- **`GRUCell`:** the export is not implemented, `create_design` returns `None`.
 - **`LayerNorm1d`:** its design is not implemented.
 - **Integer-only `Linear` in VHDL:** known bugs are tracked as expected
   failures in
