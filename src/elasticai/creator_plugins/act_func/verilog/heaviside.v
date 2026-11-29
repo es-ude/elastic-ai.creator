@@ -3,6 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     11.08.2023 07:59:57
+// Last Change:     29.11.2026, 14:55:56
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Heaviside-Activation Function for DNN
 // Target Devices:  ASIC / FPGA
@@ -32,6 +33,6 @@ module ACT_HEAVISIDE#(
 
     genvar k;
     for(k = 0; k < NUM_INPUTS; k = k + 1) begin
-        assign Q = (A[(k+1)*BITWIDTH_IN-1]) ? MIN_VAL : MAX_VAL;
+        assign Q[k*BITWIDTH_OUT+:BITWIDTH_OUT] = (A[(k+1)*BITWIDTH_IN-1]) ? MIN_VAL : MAX_VAL;
     end
 endmodule

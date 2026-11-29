@@ -3,6 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     11.08.2023 07:59:57
+// Last Change:     29.11.2026, 14:55:56
 // Copied on: 	    §{date_copy_created}
 // Module Name:     ReLU-Activation Function for DNN
 // Target Devices:  ASIC / FPGA
@@ -29,6 +30,6 @@ module ACT_RELU#(
 
     genvar k;
     for(k = 0; k < NUM_INPUTS; k = k + 1) begin
-        assign Q = (A[(k+1)*BITWIDTH_IN-1]) ? 'sd0 : A[((k+1)*BITWIDTH_IN-1)-:BITWIDTH_OUT];
+        assign Q[k*BITWIDTH_OUT+:BITWIDTH_OUT] = (A[(k+1)*BITWIDTH_IN-1]) ? 'sd0 : A[((k+1)*BITWIDTH_IN-1)-:BITWIDTH_OUT];
     end
 endmodule

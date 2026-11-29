@@ -70,7 +70,7 @@ class PrecomputedLutFunction(Design):
 
         def _save_to_verilog(destination: Path) -> None:
             cnv = FxpConverter(
-                FxpParams(total_bits=self._input_width, frac_bits=0, signed=True)
+                FxpParams(total_bits=self._output_width, frac_bits=0, signed=True)
             )
             outputs = [val for _, val in self._compute_io_pairs()]
             inputs = [val for val, _ in self._compute_io_pairs()]

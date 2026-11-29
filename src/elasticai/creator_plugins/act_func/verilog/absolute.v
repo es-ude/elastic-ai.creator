@@ -3,6 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     21.01.2026 20:12:45
+// Last Change:     29.11.2026, 14:55:57
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Activation Function: Absolute
 // Target Devices:  ASIC / FPGA
@@ -29,8 +30,9 @@ module ACT_ABSOLUTE#(
 
     genvar k;
     for(k = 0; k < NUM_INPUTS; k = k + 1) begin
-        wire signed [BITWIDTH_IN-1:0] abs_val;
-        assign abs_val = (A[BITWIDTH_IN-1]) ? -A : A;
+        wire signed [BITWIDTH_IN-1:0] val, abs_val;
+        assign val = A[k*BITWIDTH_IN+:BITWIDTH_IN];
+        assign abs_val = (val[BITWIDTH_IN-1]) ? -val : val;
         assign Q[k*BITWIDTH_OUT+:BITWIDTH_OUT] = abs_val[(BITWIDTH_IN-1)-:BITWIDTH_OUT];
     end
 endmodule
