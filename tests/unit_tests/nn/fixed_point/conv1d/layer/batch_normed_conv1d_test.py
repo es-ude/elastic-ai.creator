@@ -1,3 +1,4 @@
+import pytest
 import torch
 
 from elasticai.creator.nn.fixed_point.conv1d.layer.batch_normed_conv1d import (
@@ -35,3 +36,18 @@ def test_that_batch_dimension_is_kept() -> None:
     print(prediction.shape)
     batch_dimension = prediction.shape[0]
     assert batch_dimension == 3
+
+
+def test_export_rejects_padding() -> None:
+    layer = BatchNormedConv1d(
+        total_bits=8,
+        frac_bits=4,
+        in_channels=1,
+        out_channels=2,
+        signal_length=6,
+        kernel_size=3,
+        padding=1,
+    )
+
+    with pytest.raises(NotImplementedError, match="padding"):
+        layer.create_design("1")

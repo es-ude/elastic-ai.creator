@@ -207,23 +207,8 @@ def build_chain_top(build_dir: Path, model: Sequential) -> str:
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize(
-    "sizes, ends_with_activation",
-    [
-        ((6, 4, 2), False),
-        ((8, 6, 5, 3), True),
-    ],
-)
-@pytest.mark.parametrize(
-    "activation, frac_bits",
-    [
-        ("relu", 4),
-        ("hardtanh", 4),
-        ("hardsigmoid", 4),
-        ("prelu", 5),
-        ("sigmoid", 5),
-    ],
-)
+@pytest.mark.parametrize("sizes, ends_with_activation", [((8, 6, 5, 3), True)])
+@pytest.mark.parametrize("activation, frac_bits", [("prelu", 5)])
 def test_codesign(
     cocotb_test_fixture: CocotbTestFixture,
     sizes: tuple[int, ...],

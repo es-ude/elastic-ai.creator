@@ -43,8 +43,8 @@ How to read the tables:
 |-------------------------------|------------------------------------|-----------------------------------------|---------------------------|
 | Linear                        | `Linear`: VHDL, Verilog            | `Linear` (`linear`): VHDL               | `Linear` (`linear`): VHDL |
 | Linear + BatchNorm1d          | `BatchNormedLinear`: VHDL, Verilog | –                                       | –                         |
-| Conv1d                        | `Conv1d`: VHDL                     | `Conv1d` (`conv1d`): VHDL               | –                         |
-| Conv1d + BatchNorm1d          | `BatchNormedConv1d`: software only | `Conv1dBN` (`conv1dbn`): VHDL           | –                         |
+| Conv1d                        | `Conv1d`: VHDL, Verilog            | `Conv1d` (`conv1d`): VHDL               | –                         |
+| Conv1d + BatchNorm1d          | `BatchNormedConv1d`: VHDL, Verilog | `Conv1dBN` (`conv1dbn`): VHDL           | –                         |
 | DepthwiseConv1d               | –                                  | `DepthConv1d` (`depthconv1d`): VHDL     | –                         |
 | PointwiseConv1d + BatchNorm1d | –                                  | `PointConv1dBN` (`pointconv1dbn`): VHDL | –                         |
 | SeparableConv1d + BatchNorm1d | –                                  | `SepConv1dBN` (`sepconv1dbn`): VHDL     | –                         |
@@ -157,6 +157,7 @@ layer above.
 |--------------------------------------------------------------------------------------------------------------------------------|----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `act_func`                                                                                                                     | Verilog  | Activation functions, including precomputed scalar and look-up table                                                                                                                                  |
 | `linear`                                                                                                                       | Verilog  | Linear layer with the weights as constants (`LINEAR_ARRAY`) or in a BRAM (`LINEAR_BRAM`), both also pipelined, see [Linear layers in Verilog](../../../docs/plugins/linear.md). Fixed-point converter |
+| `conv1d`                                                                                                                       | Verilog  | 1D convolution layer with one MAC core (`CONV1D`), also used for `BatchNormedConv1d`                                                                                                                  |
 | `mac`, `mac_delta`                                                                                                             | Verilog  | Multiply-accumulate operators for arrays and BRAM, `mac_delta` with delta-compressed weights                                                                                                          |
 | `multipliers`                                                                                                                  | Verilog  | DSP, LUT, Booth and Dadda multipliers                                                                                                                                                                 |
 | `adders`                                                                                                                       | Verilog  | Half, full and ripple-carry adders                                                                                                                                                                    |
@@ -171,18 +172,27 @@ layer above.
 - **`Sequential` and Verilog:** the top-level design for Verilog only provides
   the ports of `LINEAR_ARRAY`. The layers are not connected yet. `num_mult` and
   `use_bram` cannot be set through `Sequential`. The export raises a
-  `NotImplementedError` if a layer has no Verilog export. Modules which all
-  linear layers use, such as `MAC` and `MAC_CORE`, are written once into the
-  folder `shared`.
-- **FxP parameter export:** `Linear` and `BatchNormedLinear` quantize weights
-  and bias before the export. `Conv1d`, `FixedPointLSTMWithHardActivations` and
-  `PReLU` cut their parameters towards zero instead, while `forward` rounds half
-  up (`PReLU` rounds the slope down). Values which are not on the fixed-point
-  grid can then differ by one step in hardware. Quantizing the parameters before
-  the export avoids this.
+  `NotImplementedError` if a layer has no Verilog export. Modules which several
+  linear and convolution layers use, such as `MAC` and `MAC_CORE`, are written
+  once into the folder `shared`.
+- **`Sequential` with `Conv1d` and linear layers:** `Conv1d` uses channels and
+  length, the linear layers expect one feature vector per sample, and
+  `nn.fixed_point` has no flatten layer to connect them in software. In hardware
+  the buses can be connected directly, as both use the order of `torch.flatten`.
+- **FxP parameter export:** `Linear`, `BatchNormedLinear`, `Conv1d` and
+  `BatchNormedConv1d` quantize weights and bias before the export.
+  `FixedPointLSTMWithHardActivations` and `PReLU` cut their parameters towards
+  zero instead, while `forward` rounds half up (`PReLU` rounds the slope down).
+  Values which are not on the fixed-point grid can then differ by one step in
+  hardware. Quantizing the parameters before the export avoids this.
 - **Verilog `Linear`:** `num_mult` has to divide `in_features`, and
   `use_bram=True` only supports 1 or 2. Other values raise a `ValueError`.
-- **`BatchNormedConv1d`:** `create_design` fails with a `RuntimeError`.
+- **Verilog `Conv1d`:** `num_mult` has to divide
+  `in_channels * kernel_size`, other values raise a `ValueError`. `DATA_IN` has
+  to be stable during a run.
+- **`Conv1d` export:** the VHDL export only supports a stride of 1. The hardware
+  of `BatchNormedConv1d` does not support padding. Both raise a
+  `NotImplementedError`.
 - **`GRUCell`:** the export is not implemented, `create_design` returns `None`.
 - **`LayerNorm1d`:** its design is not implemented.
 - **Integer-only `Linear` in VHDL:** known bugs are tracked as expected
