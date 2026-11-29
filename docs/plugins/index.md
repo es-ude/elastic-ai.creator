@@ -4,6 +4,7 @@ The Elastic-AI.creator comes bundled with a few plugins.
 
 
 - [Combinatorial](combinatorial.md)
+- [Linear layers in Verilog](linear.md)
 - [Lutron](lutron.md)
 - [Quantized Grads](quantized_grads.md)
 - [Shift Register](shift_register.md)

@@ -33,6 +33,7 @@ nav = [
     "plugins/shift_register.md",
     "plugins/sliding_window.md",
     "plugins/time_multiplexed_sequential.md",
+    "plugins/linear.md",
     "plugins/lutron.md",
   ] },
   { "API Reference" = [

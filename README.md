@@ -107,6 +107,8 @@ before you use the generated hardware.
   [elastic-ai.runtime.enV5](https://github.com/es-ude/elastic-ai.runtime.enV5).
 * [MNIST example](examples/mnist.py)
 * [Plugin system](docs/plugin-system.md) and [available plugins](docs/plugins/index.md)
+* [Linear layers in Verilog](docs/plugins/linear.md): interfaces, signals and waveforms of
+  `LINEAR_ARRAY` and `LINEAR_BRAM`
 * [Intermediate representation](docs/ir.md), [torch2ir](docs/torch2ir.md),
   [ir2vhdl](docs/ir2vhdl.md)
 * [HDL generator](docs/hdl_generator.md)
