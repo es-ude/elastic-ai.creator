@@ -88,10 +88,11 @@ async def linear_tb(
     dut.RSTN.value = 1
 
     await ClockCycles(dut.CLK_SYS, 2)
-    assert dut.DATA_VALID.value == 1
+    assert dut.DATA_VALID.value == 0
     dut.EN.value = 1
 
     await ClockCycles(dut.CLK_SYS, 4)
+    assert dut.DATA_VALID.value == 1
     if expected_in:
         expected = expected_in
     else:
@@ -387,7 +388,11 @@ def test_limits(
         [
             max(
                 minimum,
-                min(maximum, ((value << frac_bits) + value * sum(data)) >> frac_bits),
+                min(
+                    maximum,
+                    ((value << frac_bits) + value * sum(data) + (1 << (frac_bits - 1)))
+                    >> frac_bits,
+                ),
             )
             for value in extremes
         ]
@@ -472,7 +477,11 @@ def test_estimated_bits_oversize(
                 minimum,
                 min(
                     maximum,
-                    ((offset << frac_bits) + sum(w * x for w, x in zip(row, data)))
+                    (
+                        (offset << frac_bits)
+                        + sum(w * x for w, x in zip(row, data))
+                        + (1 << (frac_bits - 1))
+                    )
                     >> frac_bits,
                 ),
             )

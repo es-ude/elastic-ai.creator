@@ -148,8 +148,8 @@ def test_no_overflow_after_multiplication(
     conv.weight.data = 3.5 * torch.ones_like(conv.weight)
     prediction = conv(to_1d_input_tensor([3.5, -3]))
     expected = to_1d_input_tensor(
-        [1.5]
-    ).tolist()  # quantize(3.5 * 3.5 - 3 * 3.5) == quantize(1.75) == 1.5
+        [2.0]
+    ).tolist()  # quantize(3.5 * 3.5 - 3 * 3.5) == quantize(1.75) == 2.0
     assert expected == prediction.tolist()
 
 
@@ -160,8 +160,8 @@ def test_no_underflow_after_multiplication(
     conv.weight.data = 0.5 * torch.ones_like(conv.weight)
     prediction = conv(to_1d_input_tensor([0.5, 0]))
     expected = to_1d_input_tensor(
-        0
-    ).tolist()  # quantize(0.5 * 0.5 + 0.5 * 0) == quantize(0.25) == 0
+        0.5
+    ).tolist()  # quantize(0.5 * 0.5 + 0.5 * 0) == quantize(0.25) == 0.5
     assert expected == prediction.tolist()
 
 

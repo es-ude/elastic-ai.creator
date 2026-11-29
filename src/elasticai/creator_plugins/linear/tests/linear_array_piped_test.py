@@ -45,10 +45,11 @@ async def linear_tb(
     dut.RSTN.value = 1
 
     await ClockCycles(dut.CLK_SYS, 2)
-    assert dut.DATA_VALID.value == 1
+    assert dut.DATA_VALID.value == 0
     dut.EN.value = 1
 
     await ClockCycles(dut.CLK_SYS, 4)
+    assert dut.DATA_VALID.value == 1
     expected = model_linear_layer(
         bitwidth=bitwidth,
         bias=dut.LINEAR.BIAS.value,

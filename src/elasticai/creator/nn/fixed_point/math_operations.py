@@ -16,6 +16,9 @@ from elasticai.creator.nn.fixed_point.fxp_round_cut import (
 class MathOperations(LinearOps, Conv1dOps, LSTMOps):
     def __init__(self, config: FxpArithmetic) -> None:
         self.config = config
+        self._half_lsb = torch.tensor(
+            0.5 * self.config._config.minimum_step_as_rational
+        )
 
     def _clamp(self, a: torch.Tensor) -> torch.Tensor:
         return torch.clamp(
@@ -46,6 +49,9 @@ class MathOperations(LinearOps, Conv1dOps, LSTMOps):
         return torch.mul(a, b)
 
     def quantize(self, a: torch.Tensor) -> torch.Tensor:
+        return self._floor(self._clamp(self.add(a, self._half_lsb)))
+
+    def quantize_truncate(self, a: torch.Tensor) -> torch.Tensor:
         return self._floor(self._clamp(a))
 
     def twos_scaling(self, a: torch.Tensor) -> torch.Tensor:

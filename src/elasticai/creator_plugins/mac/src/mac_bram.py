@@ -27,7 +27,6 @@ def mac_bram(impl: DataGraph, _: Registry) -> Iterable[Code]:
             .parameter("BITS_SCALE_BIAS")
             .parameter("BITS_SCALE_DOUT")
             .parameter("INDEX_BITWIDTH")
-            .parameter("INDEX_WEIGHTS_START")
             .set_prototype("\n".join(read_text(package_path, path2file)))
             .build()
         )

@@ -3,12 +3,14 @@
 // Engineer:        AE
 //
 // Create Date:     18.09.2026, 15:47:03
+// Last Change:     29.11.2026, 15:58:12
 // Copied on: 	    §{date_copy_created}
-// Module Name:     Template of a linear / fully connected layer (only inference)
+// Module Name:     Template of an array-based linear / fully connected layer (only inference)
 // Target Devices:  FPGA
-// Tool Versions:   1v0
-// Processing:
-// Dependencies:    MAC operator, multipliers (DSP, LUT)
+// Tool Versions:   1v1
+// Processing:      The rising edge of DO_CALC starts a run. DATA_VALID is low while EN is low. EN low
+//                  during a run aborts it, DATA_VALID stays low until the next complete run.
+// Dependencies:    MAC (array) operator, multipliers (DSP, LUT)
 //
 // State: 	        Not tested!
 // Improvements:    Actual rounding error at output, coming from downscaling? Add
@@ -53,25 +55,17 @@ module LINEAR_ARRAY#(
 
     // --- Internal signals
     wire [BITWIDTH-1:0] mac_dout;
-    wire mac_done, calc_trigger_ops, clear_ops;
-    reg calc_delay, sample_mac;
+    wire mac_done, mac_busy, calc_trigger_ops, calc_init, clear_ops;
+    reg calc_delay, calc_start, calc_start_dly, sample_mac;
     reg [$clog2(STOP_NEURON_CNT):0] cnt_ite;
     reg [$clog2(SIZE_OUTPUT):0] cnt_idx;
-    wire [SIZE_OUTPUT * BITS_WEIGHTS_NEURON-1:0] data0;
     wire [SIZE_OUTPUT * BITWIDTH-1:0] data_out_next;
 
-    assign clear_ops = ~(|cnt_ite || mac_done);
-    assign calc_trigger_ops = EN && DO_CALC && calc_delay;
+    assign clear_ops = ~(|cnt_ite || !mac_busy);
+    assign calc_trigger_ops = EN && calc_start;
+    assign calc_init = calc_start || calc_start_dly;
     assign DATA_VALID = mac_done && cnt_idx != SIZE_OUTPUT;
-    assign MOD_RDY = DATA_VALID;
-
-    // --- Padding the input to full array
-    genvar idx;
-    generate
-        for (idx = 0; idx < SIZE_OUTPUT; idx = idx + 1) begin : g_flatten
-            assign data0[(idx*BITS_WEIGHTS_NEURON)+:BITS_WEIGHTS_NEURON] = DATA_IN;
-        end
-    endgenerate
+    assign MOD_RDY = !mac_busy && cnt_idx != SIZE_OUTPUT;
 
     // --- Shifting the new result into the output (a single neuron has nothing to shift)
     generate
@@ -87,6 +81,7 @@ module LINEAR_ARRAY#(
         .BITWIDTH(BITWIDTH),
         .NUM_MULT(NUM_MULT),
         .SIZE_INPUT(SIZE_INPUT * SIZE_OUTPUT),
+        .SIZE_DATA(SIZE_INPUT),
         .BITS_OVERSIZE(BITS_OVERSIZE),
         .BITS_SCALE_BIAS(BITS_SCALE_BIAS),
         .BITS_SCALE_DOUT(BITS_SCALE_DOUT)
@@ -98,27 +93,32 @@ module LINEAR_ARRAY#(
         .DO_CLEAR(clear_ops),
         .IN_BIAS(BIAS[(cnt_idx*BITWIDTH)+:BITWIDTH]),
         .IN_WEIGHTS(WEIGHTS),
-        .IN_DATA(data0),
+        .IN_DATA(DATA_IN),
         .OUT_DATA(mac_dout),
-        .DATA_RDY(mac_done)
+        .DATA_RDY(mac_done),
+        .BUSY(mac_busy)
     );
 
     // --- Control Sequence
     always@(posedge CLK_SYS) begin
         if(~RSTN) begin
-            calc_delay <= 1'd0;
+            calc_delay <= 1'd1;
+            calc_start <= 1'd0;
+            calc_start_dly <= 1'd0;
             sample_mac <= 1'd0;
             cnt_ite <= 'd0;
             cnt_idx <= 'd0;
             DATA_OUT <= 'd0;
         end else begin
-            calc_delay <= DO_CALC;
+            calc_delay <= (EN) ? DO_CALC : calc_delay;
+            calc_start <= (EN) ? (DO_CALC && !calc_delay && !mac_busy) : calc_start;
+            calc_start_dly <= calc_start;
             DATA_OUT <= (sample_mac) ? data_out_next : DATA_OUT;
-            sample_mac <= ~mac_done && (cnt_ite == STOP_NEURON_CNT);
-            if(calc_trigger_ops || ~mac_done) begin
-                cnt_ite <= (calc_delay || cnt_ite == STOP_NEURON_CNT) ? 'd0 : cnt_ite + 'd1;
+            sample_mac <= mac_busy && (cnt_ite == STOP_NEURON_CNT);
+            if(calc_trigger_ops || mac_busy) begin
+                cnt_ite <= (calc_init || cnt_ite == STOP_NEURON_CNT) ? 'd0 : cnt_ite + 'd1;
                 if(NUM_MULT == SIZE_INPUT) begin
-                    cnt_idx <= cnt_idx + ((~calc_delay) ? 'd1 : 'd0);
+                    cnt_idx <= cnt_idx + ((~calc_init) ? 'd1 : 'd0);
                 end else begin
                     cnt_idx <= cnt_idx + ((cnt_ite == STOP_NEURON_CNT) ? 'd1 : 'd0);
                 end

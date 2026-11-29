@@ -3,10 +3,10 @@ from typing import Protocol
 import torch
 from torch import Tensor
 
-from elasticai.creator.base_modules.math_operations import Quantize
+from elasticai.creator.base_modules.math_operations import QuantizeTruncate
 
 
-class MathOperations(Quantize, Protocol): ...
+class MathOperations(QuantizeTruncate, Protocol): ...
 
 
 class HardSigmoid(torch.nn.Hardsigmoid):
@@ -16,6 +16,6 @@ class HardSigmoid(torch.nn.Hardsigmoid):
         self._slope = slope
 
     def forward(self, input: Tensor) -> Tensor:
-        return self._mathops.quantize(
+        return self._mathops.quantize_truncate(
             torch.clamp(input=self._slope * input + 0.5, min=0.0, max=1.0)
         )

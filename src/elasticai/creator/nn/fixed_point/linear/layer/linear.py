@@ -1,5 +1,7 @@
 from typing import Any
 
+import torch
+
 from elasticai.creator.arithmetic import (
     FxpArithmetic,
     FxpParams,
@@ -39,6 +41,9 @@ class Linear(DesignCreatorModule, LinearBase):
 
     def get_params_quant(self) -> tuple[list[list[int]], list[int]]:
         weights, bias = self.get_params()
+        weights = self._operations.quantize(torch.tensor(weights)).tolist()
+        bias_tensor = torch.tensor(bias, dtype=torch.float32)
+        bias = self._operations.quantize(bias_tensor).tolist()
         q_weights = [[self._config.cut_as_integer(w) for w in row] for row in weights]
         q_bias = list(map(self._config.cut_as_integer, bias))  # type: ignore
         return q_weights, q_bias

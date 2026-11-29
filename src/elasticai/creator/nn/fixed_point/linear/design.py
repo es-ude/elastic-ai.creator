@@ -87,7 +87,11 @@ class LinearDesign(Design):
         destination: SavablePath | Path,
         take_vhdl: bool = True,
         num_mult: int = 1,
+        use_bram: bool = False,
     ) -> None:
+        if take_vhdl and use_bram:
+            raise ValueError("use_bram needs the Verilog export (take_vhdl=False)")
+
         def _save_to_vhdl(destination: SavablePath) -> None:
             rom_name = f"{self.name}_rom"
             rom_params = list(
@@ -116,25 +120,35 @@ class LinearDesign(Design):
 
         def _save_to_verilog(destination: Path, num_mult: int) -> None:
             from elasticai.creator.arithmetic import FxpConverter, FxpParams
-            from elasticai.creator_plugins.linear.utils import load_and_plugin
+            from elasticai.creator_plugins.bram.utils import write_mem_file
+            from elasticai.creator_plugins.linear.utils import (
+                build_parameter_memory,
+                load_and_plugin,
+            )
             from elasticai.creator_plugins.mac.utils import estimate_bits_oversize
 
-            conv = FxpConverter(
-                FxpParams(
-                    total_bits=self._data_width, frac_bits=self._frac_width, signed=True
+            params: dict[str, int | str] = {
+                "BITWIDTH": self._data_width,
+                "NUM_MULT": num_mult,
+                "SIZE_INPUT": self._in_feature_num,
+                "SIZE_OUTPUT": self._out_feature_num,
+                "BITS_SCALE_BIAS": self._frac_width,
+                "BITS_SCALE_DOUT": self._frac_width,
+            }
+            mem_file = f"{self.name}_params.mem"
+
+            if use_bram:
+                params["BRAM_PATH"] = mem_file
+            else:
+                conv = FxpConverter(
+                    FxpParams(
+                        total_bits=self._data_width,
+                        frac_bits=self._frac_width,
+                        signed=True,
+                    )
                 )
-            )
-            weights = list(chain.from_iterable([a for a in self.weights]))
-            load_and_plugin(
-                type="linear_array",
-                id=self.name,
-                params={
-                    "BITWIDTH": self._data_width,
-                    "NUM_MULT": num_mult,
-                    "SIZE_INPUT": self._in_feature_num,
-                    "SIZE_OUTPUT": self._out_feature_num,
-                    "BITS_SCALE_BIAS": self._frac_width,
-                    "BITS_SCALE_DOUT": self._frac_width,
+                weights = list(chain.from_iterable([a for a in self.weights]))
+                params |= {
                     "BITS_OVERSIZE": estimate_bits_oversize(
                         weights=self.weights,
                         bias=self.bias,
@@ -142,14 +156,28 @@ class LinearDesign(Design):
                         bits_scale_bias=self._frac_width,
                         bits_scale_dout=self._frac_width,
                     ),
-                    "WEIGHTS": conv.integer_to_decimal_string_array_verilog(
-                        weights,
-                    ),
+                    "WEIGHTS": conv.integer_to_decimal_string_array_verilog(weights),
                     "BIAS": conv.integer_to_decimal_string_array_verilog(self.bias),
-                },
+                }
+
+            load_and_plugin(
+                type="linear_bram" if use_bram else "linear_array",
+                id=self.name,
+                params=params,
                 packages=["linear"],
                 path2save=destination,
             )
+            if use_bram:
+                write_mem_file(
+                    destination / mem_file,
+                    data=build_parameter_memory(
+                        weights=self.weights,
+                        bias=self.bias,
+                        bitwidth=self._data_width,
+                        num_mult=num_mult,
+                    ),
+                    bitwidth=self._data_width,
+                )
 
         if take_vhdl:
             if isinstance(destination, Path):

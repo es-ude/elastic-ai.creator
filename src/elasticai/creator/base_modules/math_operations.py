@@ -9,6 +9,11 @@ class Quantize(Protocol):
     def quantize(self, a: Tensor) -> Tensor: ...
 
 
+class QuantizeTruncate(Protocol):
+    @abstractmethod
+    def quantize_truncate(self, a: Tensor) -> Tensor: ...
+
+
 class MatMul(Protocol):
     @abstractmethod
     def matmul(self, a: Tensor, b: Tensor) -> Tensor: ...
