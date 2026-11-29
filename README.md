@@ -20,7 +20,6 @@ For more details checkout the slides at [Research Gate](https://www.researchgate
 - [Using Sequential](#using-sequential)
 - [More examples and documentation](#more-examples-and-documentation)
 - [Development](#development)
-- [Structure of the project](#structure-of-the-project)
 
 
 ## Install
@@ -43,60 +42,37 @@ python3 -m pip install git+https://github.com/es-ude/elastic-ai.creator.git@main
 ## Using Sequential
 
 `elasticai.creator.nn.Sequential` works like `torch.nn.Sequential`, but it can
-also create a hardware design of the whole network. All its modules have to be
-layers of this library. The following example trains a small fixed-point network
-and translates it to VHDL.
+also create a hardware design of the whole network. The following example trains
+a small fixed-point network and translates it to VHDL.
 
 ```python
 from pathlib import Path
 
 import torch
 
-from elasticai.creator.arithmetic import FxpArithmetic, FxpParams
 from elasticai.creator.nn import Sequential
-from elasticai.creator.nn.fixed_point import Linear, MathOperations, ReLU
+from elasticai.creator.nn.fixed_point import Linear, ReLU
 
 total_bits = 8
 frac_bits = 4
 
-#1. Build the Sequential
+# 1. Build the Sequential
 model = Sequential(
     Linear(in_features=2, out_features=8, total_bits=total_bits, frac_bits=frac_bits),
     ReLU(total_bits=total_bits),
     Linear(in_features=8, out_features=1, total_bits=total_bits, frac_bits=frac_bits),
 )
 
-#2. Train and Validation
+# 2. Train and validate
 ...
 
-# 3. Create the design and write the VHDL/Verilog files.
-design = model.create_design("my_network").save_to(Path("build"), take_vhdl=True)
+# 3. Create the design and write the VHDL files.
+design = model.create_design("my_network")
+design.save_to(Path("build"), take_vhdl=True)
 ```
 
-The export creates one directory for each layer and the file which connects them:
-
-```text
-build/
-├── my_network.vhd
-├── linear_0/
-│   ├── linear_0.vhd
-│   └── linear_0_rom.vhd
-├── linear_1/
-│   ├── linear_1.vhd
-│   └── linear_1_rom.vhd
-└── relu_0/
-    └── relu_0.vhd
-```
-
-How `Sequential` works:
-* `model(x)` runs the layers one after another, as in PyTorch.
-* `create_design(name)` creates the designs of all layers. A layer is named by
-  its class name and a counter per class (`linear_0`, `relu_0`, `linear_1`).
-* `save_to(destination)` writes the files. `name` is the name of the top-level
-  VHDL/Verilog entity.
-* Only linear chains of layers are supported. Skip and residual connections are
-  not possible with this container.
-
+The [layer overview](src/elasticai/creator/README.md) lists all layers and describes
+[how `Sequential` creates a design](src/elasticai/creator/README.md#using-sequential-for-hardware).
 Please check the [known limitations](src/elasticai/creator/README.md#known-limitations)
 before you use the generated hardware.
 

@@ -7,7 +7,8 @@ This plugin provides different modules for building activation functions used in
   - HardTanh
   - HardSigmoid (1/4)
   - Heaviside
-  - Precomputed (Tanh, Sigmoid, ...)
+  - Precomputed scalar function and look-up table (Tanh, Sigmoid, ...)
   - ReLU
   - PReLU
+  - PReLU2 (slope as power of two)
   - Sign
