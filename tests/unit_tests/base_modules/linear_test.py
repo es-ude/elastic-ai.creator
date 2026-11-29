@@ -4,7 +4,6 @@ import torch
 from torch.nn.parameter import Parameter
 
 from elasticai.creator.base_modules.linear import Linear, MathOperations
-from elasticai.creator.base_modules.math_operations_torch import TorchMathOperations
 from tests.tensor_test_case import TensorTestCase
 
 
@@ -12,11 +11,22 @@ def tensor(data: list) -> torch.Tensor:
     return torch.as_tensor(data, dtype=torch.float32)
 
 
+class PlainOperations(MathOperations):
+    def quantize(self, a: torch.Tensor) -> torch.Tensor:
+        return a
+
+    def add(self, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        return torch.add(a, b)
+
+    def matmul(self, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        return torch.matmul(a, b)
+
+
 def linear_base_with_fixed_params(
     in_features: int,
     out_features: int,
     bias: bool,
-    operations: MathOperations = TorchMathOperations(),
+    operations: MathOperations = PlainOperations(),
 ) -> Linear:
     linear = Linear(
         in_features=in_features,
@@ -30,13 +40,13 @@ def linear_base_with_fixed_params(
     return linear
 
 
-class AddThreeOperations(TorchMathOperations):
+class AddThreeOperations(PlainOperations):
     def quantize(self, a: torch.Tensor) -> torch.Tensor:
         return a + 3
 
 
 @dataclass
-class FixedMatmulResultOperations(TorchMathOperations):
+class FixedMatmulResultOperations(PlainOperations):
     value: list[float]
 
     def matmul(self, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
@@ -44,7 +54,7 @@ class FixedMatmulResultOperations(TorchMathOperations):
 
 
 @dataclass
-class FixedAddResultOperations(TorchMathOperations):
+class FixedAddResultOperations(PlainOperations):
     value: list[float]
 
     def add(self, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:

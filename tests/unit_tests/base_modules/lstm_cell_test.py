@@ -4,7 +4,6 @@ import torch
 from torch.nn.parameter import Parameter
 
 from elasticai.creator.base_modules.lstm_cell import LSTMCell, MathOperations
-from elasticai.creator.base_modules.math_operations_torch import TorchMathOperations
 from tests.tensor_test_case import TensorTestCase
 
 
@@ -12,11 +11,25 @@ def tensor(x: list) -> torch.Tensor:
     return torch.tensor(x, dtype=torch.float32)
 
 
+class PlainOperations(MathOperations):
+    def quantize(self, a: torch.Tensor) -> torch.Tensor:
+        return a
+
+    def add(self, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        return torch.add(a, b)
+
+    def mul(self, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        return torch.mul(a, b)
+
+    def matmul(self, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        return torch.matmul(a, b)
+
+
 def create_lstm_cell_and_reference(
     input_size: int,
     hidden_size: int,
     bias: bool,
-    operations: MathOperations = TorchMathOperations(),
+    operations: MathOperations = PlainOperations(),
 ) -> tuple[LSTMCell, torch.nn.LSTMCell]:
     cell = LSTMCell(
         input_size=input_size,
@@ -46,7 +59,7 @@ def create_lstm_cell_and_reference(
 
 
 @dataclass
-class FixedMulOperations(TorchMathOperations):
+class FixedMulOperations(PlainOperations):
     values: list[float]
 
     def mul(self, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
@@ -54,7 +67,7 @@ class FixedMulOperations(TorchMathOperations):
 
 
 @dataclass
-class FixedAddOperations(TorchMathOperations):
+class FixedAddOperations(PlainOperations):
     values: list[float]
 
     def add(self, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
@@ -137,7 +150,7 @@ class LSTMCellTest(TensorTestCase):
             input_size=1,
             hidden_size=2,
             bias=False,
-            operations=TorchMathOperations(),
+            operations=PlainOperations(),
             sigmoid_factory=ZeroActivation,
             tanh_factory=torch.nn.Tanh,
         )
@@ -153,7 +166,7 @@ class LSTMCellTest(TensorTestCase):
             input_size=1,
             hidden_size=2,
             bias=False,
-            operations=TorchMathOperations(),
+            operations=PlainOperations(),
             sigmoid_factory=torch.nn.Sigmoid,
             tanh_factory=ZeroActivation,
         )
