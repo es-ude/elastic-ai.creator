@@ -5,18 +5,12 @@ from .design import ReLU as ReLUDesign
 
 
 class ReLU(DesignCreatorModule, ReLUBase):
-    def __init__(self, total_bits: int, use_clock: bool = False) -> None:
-        """Quantized Activation Function for Sigmoid
+    def __init__(self, total_bits: int) -> None:
+        """Quantized ReLU activation function
         :param total_bits:          Total number of bits
-        :param use_clock:           If true, clock in the hardware design is used for shifting the output
         """
         super().__init__()
         self._total_bits = total_bits
-        self._use_clock = use_clock
 
     def create_design(self, name: str) -> ReLUDesign:
-        return ReLUDesign(
-            name=name,
-            total_bits=self._total_bits,
-            use_clock=self._use_clock,
-        )
+        return ReLUDesign(name=name, total_bits=self._total_bits)

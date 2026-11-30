@@ -20,8 +20,5 @@ def test_relu_compared_torch(total_bits: int, frac_bits: int, num_steps: int) ->
     out0 = act0(stimulus)
     act1 = nn_creator.ReLU(total_bits)
     out1 = act1(stimulus)
-    act2 = nn_creator.ReLU(total_bits, True)
-    out2 = act2(stimulus)
 
     assert float(sum(abs(out1 - out0))) < 1e-6
-    assert float(sum(abs(out2 - out0))) < 1e-6
