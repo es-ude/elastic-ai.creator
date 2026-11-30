@@ -2,8 +2,9 @@ import hashlib
 import importlib.resources
 import inspect
 import json
+import sys
 from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from functools import wraps
 from importlib.resources import Anchor
 from os import environ
@@ -241,15 +242,30 @@ class CocotbTestFixture:
     def run(self, params, defines):
         environ["EAI_SIM_TEST_DIR"] = str(self._artifact_dir)
 
-        run_cocotb_sim(
-            src_files=self._srcs,
-            top_module_name=self._top_module_name,
-            cocotb_test_module=self._test_fn.__module__,
-            params=params,
-            defines=defines,
-            build_sim_dir=self._artifact_dir,
-            timescale=self._timescale,
-        )
+        with _importable_in_simulator(self._test_fn.__module__):
+            run_cocotb_sim(
+                src_files=self._srcs,
+                top_module_name=self._top_module_name,
+                cocotb_test_module=self._test_fn.__module__,
+                params=params,
+                defines=defines,
+                build_sim_dir=self._artifact_dir,
+                timescale=self._timescale,
+            )
+
+
+@contextmanager
+def _importable_in_simulator(module_name: str) -> Iterator[None]:
+    module_file = Path(inspect.getfile(sys.modules[module_name]))
+    import_root = str(module_file.parents[module_name.count(".")])
+    if import_root in sys.path:
+        yield
+        return
+    sys.path.insert(0, import_root)
+    try:
+        yield
+    finally:
+        sys.path.remove(import_root)
 
 
 @pytest.fixture
