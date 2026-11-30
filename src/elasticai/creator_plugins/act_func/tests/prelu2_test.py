@@ -53,12 +53,16 @@ async def check_transfer_function(dut, total_bits: int, frac_bits: int, scaling:
 @pytest.mark.parametrize("total_bits", [4])
 @pytest.mark.parametrize("frac_bits", [2])
 @pytest.mark.parametrize("scaling", [0.5])
-def test_prelu2(
+def test_template(
     cocotb_test_fixture: CocotbTestFixture,
     total_bits: int,
     frac_bits: int,
     scaling: float,
 ):
+    cocotb_test_fixture.clear_srcs()
+    cocotb_test_fixture.add_srcs_from_package(
+        "act_func", glob_pattern="verilog/prelu2.v"
+    )
     cocotb_test_fixture.set_top_module_name("ACT_PRELU2")
     cocotb_test_fixture.run(params={}, defines={})
 

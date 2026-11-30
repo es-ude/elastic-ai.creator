@@ -35,7 +35,9 @@ async def check_transfer_function(dut, bitwidth: int):
 
 @pytest.mark.simulation
 @pytest.mark.parametrize("bitwidth", [4, 8, 12, 16])
-def test_relu(cocotb_test_fixture: CocotbTestFixture, bitwidth: int):
+def test_template(cocotb_test_fixture: CocotbTestFixture, bitwidth: int):
+    cocotb_test_fixture.clear_srcs()
+    cocotb_test_fixture.add_srcs_from_package("act_func", glob_pattern="verilog/relu.v")
     cocotb_test_fixture.set_top_module_name("ACT_RELU")
     cocotb_test_fixture.run(
         params={"BITWIDTH_IN": bitwidth, "BITWIDTH_OUT": bitwidth}, defines={}
