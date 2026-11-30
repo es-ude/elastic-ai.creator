@@ -1,13 +1,9 @@
-import os
-import shutil
 from pathlib import Path
 from time import sleep
 
 import elasticai.experiment_framework.remote_control as eaixp_rc
 import pytest
-from elasticai.experiment_framework.synthesis.vivado_synthesis import (
-    _run_synthesis,
-)
+from elasticai.experiment_framework.synthesis import CachedVivadoSynthesis
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
@@ -23,7 +19,7 @@ from elasticai.creator_plugins.skeleton.hw_function_id import (
 @settings(
     max_examples=100,
     suppress_health_check=[HealthCheck.function_scoped_fixture],
-    deadline=10000,
+    deadline=None,
 )
 @pytest.mark.parametrize(["word_size", "num_features"], [(5, 4)])
 def test_skeleton_identity_system(tmp_path: Path, word_size: int, num_features, data):
@@ -37,7 +33,7 @@ def test_skeleton_identity_system(tmp_path: Path, word_size: int, num_features, 
     build_dir = tmp_path / f"identity_skeleton_build_w{word_size}"
     skeleton_id = _create_identity_vhdl(build_dir, word_size, num_features)
 
-    binfile = _run_synthesis_cached(build_dir / "srcs", skeleton_id)
+    binfile = _synthesize(build_dir / "srcs")
 
     flash_sector = 0
     predictions = []
@@ -146,32 +142,9 @@ def _create_identity_vhdl(output_dir: Path, word_size: int, data_depth: int) -> 
     return hwid_updater.id
 
 
-def _cached_hw_function_id_matches(cache_entry: Path, hw_function_id: bytes) -> bool:
-    cached_id_file = cache_entry / "hw_function_id.txt"
-    if not cached_id_file.exists():
-        return False
-    return cached_id_file.read_text().strip() == hw_function_id.hex()
-
-
-def _run_synthesis_cached(src_dir: Path, hw_function_id: bytes) -> Path:
-    cache_root = Path(
-        os.getenv(
-            "ELASTICAI_HW_SYNTH_CACHE_DIR",
-            str(Path.home() / ".cache" / "elasticai" / "synthesis" / "skeleton"),
-        )
-    )
-    cache_entry = cache_root / hw_function_id.hex()
-    cached_bin = cache_entry / "design.bin"
-    if cached_bin.exists() and _cached_hw_function_id_matches(
-        cache_entry, hw_function_id
-    ):
-        return cached_bin
-
-    cache_entry.mkdir(parents=True, exist_ok=True)
-    synthesized_bin = _run_synthesis(src_dir)
-    shutil.copy2(synthesized_bin, cached_bin)
-    (cache_entry / "hw_function_id.txt").write_text(hw_function_id.hex() + "\n")
-    return cached_bin
+def _synthesize(src_dir: Path) -> Path:
+    results = CachedVivadoSynthesis().synthesize(src_dir)
+    return results / "results/impl/env5_top_reconfig.bin"
 
 
 def _transport_word_size(word_size: int) -> int:

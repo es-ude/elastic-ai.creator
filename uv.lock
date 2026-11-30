@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -785,6 +785,7 @@ requires-dist = [
 name = "elasticai-creator"
 version = "0.68.0"
 source = { editable = "." }
+default-groups = ["dev", "docs", "lint", "non-nixos", "testing", "utils"]
 dependencies = [
     { name = "cocotb" },
     { name = "numpy" },
@@ -827,9 +828,7 @@ release = [
 testing = [
     { name = "coverage" },
     { name = "elasticai-experiment-framework" },
-    { name = "elasticai-usbprotocol" },
     { name = "hypothesis" },
-    { name = "pyserial" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-xdist" },
@@ -882,9 +881,7 @@ release = [{ name = "git-cliff", specifier = ">=2.7.0" }]
 testing = [
     { name = "coverage", specifier = ">=7.6.9" },
     { name = "elasticai-experiment-framework", specifier = ">=0.2.0" },
-    { name = "elasticai-usbprotocol", git = "https://github.com/es-ude/elastic-ai.runtime.enV5" },
     { name = "hypothesis", specifier = ">=6.124.7" },
-    { name = "pyserial", specifier = ">=3.5" },
     { name = "pytest", specifier = ">=8.3.4" },
     { name = "pytest-cov", specifier = ">=6.0.0" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
@@ -910,14 +907,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/dd/3b/048a5fd98872f3282c385df6ac73443635509e655c5754656897edc016c3/elasticai_experiment_framework-0.2.0.tar.gz", hash = "sha256:0f6d260a4a9207a50c47008356f372984d20c75c571775149bd6dad9510b21e0", size = 4086434, upload-time = "2026-04-25T14:46:32.81Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/78/42/dbcb43731a0700c045a9dacd427570c1665c8c3b181f27b2154bd6f6ad78/elasticai_experiment_framework-0.2.0-py3-none-any.whl", hash = "sha256:ea8dd2138df1c65df2fc89e7fec8ffa732aa32b39ae5d61d03d17e4b8f580ef1", size = 21987, upload-time = "2026-04-25T14:46:34.907Z" },
-]
-
-[[package]]
-name = "elasticai-usbprotocol"
-version = "7.1.0"
-source = { git = "https://github.com/es-ude/elastic-ai.runtime.enV5#58fcd0b3032af2370c8d52fa2b6a7ee61b4c974a" }
-dependencies = [
-    { name = "pyserial" },
 ]
 
 [[package]]
