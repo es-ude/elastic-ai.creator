@@ -125,6 +125,8 @@ How to read the tables:
 * `model(x)` runs the layers one after another, as in PyTorch.
 * `create_design(name)` creates the designs of all layers. A layer is named by
   its class name and a counter per class (`linear_0`, `relu_0`, `linear_1`).
+  The counters are shared with nested `Sequential` modules, so every name is
+  used only once.
 * `save_to(destination)` writes the files. The top-level entity gets the `name`
   given to `create_design`.
 * Only linear chains of layers are supported. Skip and residual connections are
@@ -170,9 +172,9 @@ layer above.
 - **`Sequential` and Verilog:** the top-level design for Verilog only provides
   the ports of `LINEAR_ARRAY`. The layers are not connected yet. `num_mult` and
   `use_bram` cannot be set through `Sequential`. The export raises a
-  `NotImplementedError` if a layer has no Verilog export. Each linear layer
-  folder has its own copy of shared modules such as `MAC` and `MAC_CORE`, so
-  they are defined several times if all files are added to one project.
+  `NotImplementedError` if a layer has no Verilog export. Modules which all
+  linear layers use, such as `MAC` and `MAC_CORE`, are written once into the
+  folder `shared`.
 - **FxP parameter export:** `Linear` and `BatchNormedLinear` quantize weights
   and bias before the export. `Conv1d`, `FixedPointLSTMWithHardActivations` and
   `PReLU` cut their parameters towards zero instead, while `forward` rounds half

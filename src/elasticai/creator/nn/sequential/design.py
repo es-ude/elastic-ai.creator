@@ -110,15 +110,23 @@ class Sequential(Design):
             else:
                 design.save_to(destination=subpath)
 
-    def _save_verilog_subdesigns(self, destination: Path) -> None:
+    def _save_verilog_subdesigns(
+        self, destination: Path, shared_destination: Path
+    ) -> None:
         for design in self._subdesigns:
-            if "take_vhdl" not in signature(design.save_to).parameters:
+            parameters = signature(design.save_to).parameters
+            if "take_vhdl" not in parameters:
                 raise NotImplementedError(
                     f"{type(design).__name__} has no Verilog export"
                 )
             # Design.save_to only declares the VHDL destination
             save_to = cast(Callable[..., None], design.save_to)
-            save_to(destination=destination / design.name, take_vhdl=False)
+            shared = (
+                {"shared_destination": shared_destination}
+                if "shared_destination" in parameters
+                else {}
+            )
+            save_to(destination=destination / design.name, take_vhdl=False, **shared)
 
     def _instance_names(self) -> list[str]:
         return [f"i_{design.name}" for design in self._subdesigns]
@@ -198,7 +206,17 @@ class Sequential(Design):
     def _y_width(self) -> int:
         return self.port["y"].width
 
-    def save_to(self, destination: SavablePath | Path, take_vhdl: bool = True) -> None:
+    def save_to(
+        self,
+        destination: SavablePath | Path,
+        take_vhdl: bool = True,
+        shared_destination: Path | None = None,
+    ) -> None:
+        """Writes the design of all layers and the file which connects them.
+
+        :param shared_destination: Verilog only, folder for the modules which
+            several layers use (default: destination / "shared")
+        """
         if take_vhdl:
             if isinstance(destination, Path):
                 destination = OnDiskPath(
@@ -208,7 +226,9 @@ class Sequential(Design):
         else:
             if not isinstance(destination, Path):
                 raise TypeError("The Verilog export needs a pathlib.Path")
-            self._save_verilog_subdesigns(destination)
+            self._save_verilog_subdesigns(
+                destination, shared_destination or destination / "shared"
+            )
             self._save_verilog_top(destination)
 
     def _save_vhdl(self, destination: SavablePath) -> None:

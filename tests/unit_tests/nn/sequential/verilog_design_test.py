@@ -86,12 +86,34 @@ class TestSequentialVerilogExport:
     ) -> None:
         for file in (
             "linear_0/linear_array_linear_0.v",
-            "linear_0/mac_array.v",
-            "linear_0/mult_dsp_signed.v",
+            "shared/mac_array.v",
+            "shared/mac_core.v",
+            "shared/mult_dsp_signed.v",
             "relu_0/relu_relu_0.v",
             "linear_1/linear_array_linear_1.v",
         ):
             assert (build_dir / file).is_file(), file
+
+    @pytest.mark.parametrize(
+        "model",
+        [
+            Sequential(create_linear(6, 4), ReLU(total_bits=8), create_linear(4, 2)),
+            Sequential(Sequential(create_linear(6, 4)), create_linear(4, 2)),
+        ],
+        ids=["flat", "nested"],
+    )
+    def test_each_module_is_defined_only_once(
+        self, tmp_path: Path, model: Sequential
+    ) -> None:
+        model.create_design("net").save_to(tmp_path, take_vhdl=False)
+        modules = [
+            name
+            for file in tmp_path.rglob("*.v")
+            for name in re.findall(
+                r"^\s*module\s+(\w+)", file.read_text(), flags=re.MULTILINE
+            )
+        ]
+        assert sorted(modules) == sorted(set(modules))
 
     def test_top_module_has_the_same_ports_as_linear_array(
         self, build_dir: Path

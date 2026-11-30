@@ -89,6 +89,7 @@ class LinearDesign(Design):
         take_vhdl: bool = True,
         num_mult: int = 1,
         use_bram: bool = False,
+        shared_destination: Path | None = None,
     ) -> None:
         if take_vhdl and use_bram:
             raise ValueError("use_bram needs the Verilog export (take_vhdl=False)")
@@ -167,6 +168,7 @@ class LinearDesign(Design):
                 params=params,
                 packages=["linear"],
                 path2save=destination,
+                path2shared=shared_destination,
             )
             if use_bram:
                 write_mem_file(

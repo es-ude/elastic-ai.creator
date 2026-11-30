@@ -74,7 +74,14 @@ def load_and_plugin(
     params: dict[str, Any],
     packages: list,
     path2save: str | Path = get_path_to_build() / "build",
+    path2shared: str | Path | None = None,
 ) -> None:
+    """Writes a linear module and the modules it instantiates.
+
+    :param path2shared: Folder for the instantiated modules, which are the same
+        for all linear layers (default: path2save)
+    """
+    shared_dir = path2save if path2shared is None else path2shared
 
     _load_and_plugin(
         type=type, id=id, params=params, packages=packages, path2save=path2save
@@ -103,7 +110,7 @@ def load_and_plugin(
                 "DATAFILE": '""',
             },
             packages=["bram"],
-            path2save=path2save,
+            path2save=shared_dir,
             module_name="bram_dual",
         )
     else:
@@ -113,7 +120,7 @@ def load_and_plugin(
         id="",
         params=mac_params,
         packages=["mac"],
-        path2save=path2save,
+        path2save=shared_dir,
     )
     _load_and_plugin(
         type="mult_dsp_signed",
@@ -122,5 +129,5 @@ def load_and_plugin(
             "BITWIDTH": params["BITWIDTH"],
         },
         packages=["multipliers"],
-        path2save=path2save,
+        path2save=shared_dir,
     )
