@@ -45,6 +45,11 @@ class FxpArithmetic(IntArithmetic):
         return self._config.maximum_as_rational
 
     def integer_out_of_bounds(self, number):
+        """Check whether a raw integer does not fit into ``total_bits`` bits.
+
+        ``number`` is the stored integer, not the value it stands for, see
+        ``FxpParams``.
+        """
         return self._config.integer_out_of_bounds(number)
 
     @overload
