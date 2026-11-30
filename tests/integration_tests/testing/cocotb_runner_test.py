@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from elasticai.creator.file_generation import find_project_root
 from elasticai.creator.file_generation.resource_utils import (
     get_full_path,
 )
@@ -87,7 +88,7 @@ def test_verilog_with_waveforms_external() -> None:
         path2src=_path2src,
         params={},
         defines={},
-        waveform_save_dst="build_test",
+        waveform_save_dst=str(find_project_root() / "build_test"),
     )
     assert exists(path / "waveforms.vcd")
 
@@ -185,6 +186,6 @@ def test_vhdl_with_waveforms_external() -> None:
         path2src=_path2src,
         params={},
         defines={},
-        waveform_save_dst="build_test",
+        waveform_save_dst=str(find_project_root() / "build_test"),
     )
     assert exists(path / "waveforms.vcd")
