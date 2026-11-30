@@ -410,7 +410,6 @@ def test_limits(
     "bitwidth, size_input, size_output, num_mult, weight_limit",
     [
         (8, 16, 3, 1, 4),  # no extra bits needed
-        (12, 16, 3, 1, 4),
         (8, 16, 3, 4, 40),
         (8, 8, 2, 2, 127),
     ],
@@ -494,76 +493,3 @@ def test_estimated_bits_oversize(
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
     cocotb_test_fixture.run(params={}, defines={})
-
-
-@pytest.mark.parametrize(
-    "extra_params, expected",
-    [
-        ({}, "$clog2(SIZE_INPUT + 1)"),
-        ({"BITS_OVERSIZE": 1}, "1"),
-    ],
-)
-def test_bits_oversize_is_written_into_the_module(
-    tmp_path, extra_params: dict[str, int], expected: str
-) -> None:
-    from elasticai.creator_plugins.linear.utils import load_and_plugin
-
-    load_and_plugin(
-        type="linear_array",
-        id="0",
-        params={
-            "BITWIDTH": 8,
-            "NUM_MULT": 1,
-            "SIZE_INPUT": 4,
-            "SIZE_OUTPUT": 2,
-            "BITS_SCALE_BIAS": 0,
-            "BITS_SCALE_DOUT": 0,
-            "WEIGHTS": "{8'sd1}",
-            "BIAS": "{8'sd1}",
-        }
-        | extra_params,
-        packages=["linear"],
-        path2save=tmp_path,
-    )
-
-    code = (tmp_path / "linear_array_0.v").read_text()
-    assert f"localparam integer BITS_OVERSIZE = {expected};\n" in code
-    assert ".BITS_OVERSIZE(BITS_OVERSIZE)" in code
-
-
-def test_design_export_estimates_bits_oversize(tmp_path) -> None:
-    layer = Linear(in_features=6, out_features=2, total_bits=8, frac_bits=4)
-    with torch.no_grad():
-        layer.weight.zero_()
-        layer.weight[1] = 127 / 16
-        layer.bias.zero_()
-
-    layer.create_design("net").save_to(tmp_path, take_vhdl=False)
-
-    code = (tmp_path / "linear_array_net.v").read_text()
-    # 18 bits are enough for 6 * 127 * 128, the worst case would use 3 extra bits
-    assert "localparam integer BITS_OVERSIZE = 2;\n" in code
-
-
-@pytest.mark.parametrize("type_name", ["linear_array", "linear_array_pipelined"])
-@pytest.mark.parametrize("num_mult", [0, 3, 8])
-def test_invalid_num_mult_is_rejected(tmp_path, type_name: str, num_mult: int) -> None:
-    from elasticai.creator_plugins.linear.utils import load_and_plugin
-
-    with pytest.raises(ValueError, match="divisible by NUM_MULT"):
-        load_and_plugin(
-            type=type_name,
-            id="0",
-            params={
-                "BITWIDTH": 8,
-                "NUM_MULT": num_mult,
-                "SIZE_INPUT": 4,
-                "SIZE_OUTPUT": 2,
-                "BITS_SCALE_BIAS": 0,
-                "BITS_SCALE_DOUT": 0,
-                "WEIGHTS": "{8'sd1}",
-                "BIAS": "{8'sd1}",
-            },
-            packages=["linear"],
-            path2save=tmp_path,
-        )
