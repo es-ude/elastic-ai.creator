@@ -4,7 +4,10 @@ from functools import cache
 import pytest
 from hypothesis import settings
 
-pytest_plugins = ["elasticai.creator.testing"]
+pytest_plugins = [
+    "elasticai.creator.testing",
+    "elasticai.creator.testing.codesign_first",
+]
 
 settings.register_profile("fast", max_examples=25, deadline=None)
 settings.register_profile("ci", max_examples=100)
