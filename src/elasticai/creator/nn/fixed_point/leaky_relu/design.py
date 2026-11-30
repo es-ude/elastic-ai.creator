@@ -8,6 +8,7 @@ from elasticai.creator.file_generation.template import (
 )
 from elasticai.creator.vhdl.auto_wire_protocols.port_definitions import create_port
 from elasticai.creator.vhdl.design.design import Design, Port
+from elasticai.creator.vhdl.fxp_deprecation import warn_fxp_vhdl_deprecated
 from elasticai.creator_plugins.act_func.utils import load_and_plugin
 
 
@@ -56,6 +57,7 @@ class LeakyReLU(Design):
             )
 
         if take_vhdl:
+            warn_fxp_vhdl_deprecated(self.name)
             if isinstance(destination, Path):
                 destination = OnDiskPath(
                     destination.name, parent=destination.parent.as_posix()

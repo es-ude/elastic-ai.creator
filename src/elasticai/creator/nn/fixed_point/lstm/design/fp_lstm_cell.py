@@ -8,6 +8,7 @@ from elasticai.creator.arithmetic import (
     FxpArithmetic,
     FxpParams,
 )
+from elasticai.creator.vhdl.fxp_deprecation import warn_fxp_vhdl_deprecated
 
 from ._common_imports import (
     Design,
@@ -121,6 +122,7 @@ class FPLSTMCell(Design):
         ]
 
     def save_to(self, destination: Path) -> None:
+        warn_fxp_vhdl_deprecated(self.name)
         destination = destination.create_subpath(self.name)
         weights, biases = self._build_weights()
 
