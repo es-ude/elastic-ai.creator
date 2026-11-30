@@ -42,7 +42,6 @@ How to read the tables:
 | Layer                         | FxP                                | Integer-only                            | Integer-only MPQ          |
 |-------------------------------|------------------------------------|-----------------------------------------|---------------------------|
 | Linear                        | `Linear`: VHDL, Verilog            | `Linear` (`linear`): VHDL               | `Linear` (`linear`): VHDL |
-| Linear + ReLU                 | –                                  | `LinearReLU` (`linearrelu`): VHDL       | –                         |
 | Linear + BatchNorm1d          | `BatchNormedLinear`: VHDL, Verilog | –                                       | –                         |
 | Conv1d                        | `Conv1d`: VHDL                     | `Conv1d` (`conv1d`): VHDL               | –                         |
 | Conv1d + BatchNorm1d          | `BatchNormedConv1d`: software only | `Conv1dBN` (`conv1dbn`): VHDL           | –                         |
