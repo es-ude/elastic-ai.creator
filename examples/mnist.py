@@ -192,7 +192,7 @@ if __name__ == "__main__":
     model_hls = convert_with_hls4ml(
         model=model_full,
         run_synthesis=False,
-        output_dir="hw_hls4ml"
+        output_dir=(path2save.parent / "hw_hls4ml").as_posix()
     )
 
     with torch.no_grad():
