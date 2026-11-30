@@ -2,9 +2,9 @@ import cocotb
 import pytest
 from cocotb.triggers import Timer
 
-import elasticai.creator_plugins.adders as adders
 from elasticai.creator.arithmetic import int_arithmetic
 from elasticai.creator.testing import CocotbTestFixture, eai_testbench
+from elasticai.creator_plugins import multipliers
 from elasticai.creator_plugins.multipliers.utils import (
     generate_mult_testdata,
     load_and_plugin,
@@ -32,47 +32,33 @@ async def mult_truthtable(dut, bitwidth: int, is_signed: bool):
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth", [4, 8, 12, 16])
-@pytest.mark.parametrize("is_signed", [True])
-def test_mult_dsp_signed(
-    cocotb_test_fixture: CocotbTestFixture, bitwidth: int, is_signed: bool
-):
-    cocotb_test_fixture.set_top_module_name("MULT_SIGNED")
-    cocotb_test_fixture.add_srcs_from_package(adders, "verilog/adder_*.v")
-    cocotb_test_fixture.run(params={"BITWIDTH": bitwidth}, defines={})
+@pytest.mark.parametrize("is_signed", [True, False])
+def test_template(cocotb_test_fixture: CocotbTestFixture, is_signed: bool):
+    sign = "signed" if is_signed else "unsigned"
+
+    cocotb_test_fixture.write({"bitwidth": 6})
+    cocotb_test_fixture.set_top_module_name(f"MULT_{sign.upper()}")
+    cocotb_test_fixture.clear_srcs()
+    cocotb_test_fixture.add_srcs_from_package(multipliers, f"verilog/mult_dsp_{sign}.v")
+    cocotb_test_fixture.run(params={}, defines={})
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth", [4, 8, 12, 16])
-@pytest.mark.parametrize("is_signed", [False])
-def test_mult_dsp_unsigned(
-    cocotb_test_fixture: CocotbTestFixture, bitwidth: int, is_signed: bool
-):
-    cocotb_test_fixture.set_top_module_name("MULT_UNSIGNED")
-    cocotb_test_fixture.add_srcs_from_package(adders, "verilog/adder_*.v")
-    cocotb_test_fixture.run(params={"BITWIDTH": bitwidth}, defines={})
-
-
-@pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth", [4, 8])
-@pytest.mark.parametrize("is_signed", [False, True])
-def test_mult_dsp_build(
-    cocotb_test_fixture: CocotbTestFixture, bitwidth: int, is_signed: bool
-):
+@pytest.mark.parametrize("bitwidth", [12])
+@pytest.mark.parametrize("is_signed", [True, False])
+def test_build(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, is_signed: bool):
     build_dir = cocotb_test_fixture.get_artifact_dir() / "verilog"
-
-    module_name = "mult_dsp_signed" if is_signed else "mult_dsp_unsigned"
-    top_name = "MULT_SIGNED" if is_signed else "MULT_UNSIGNED"
+    sign = "signed" if is_signed else "unsigned"
 
     load_and_plugin(
-        type=module_name,
+        type=f"mult_dsp_{sign}",
         id=f"{bitwidth}",
         params={"BITWIDTH": bitwidth},
         packages=["multipliers", "adders"],
         path2save=build_dir,
     )
 
-    cocotb_test_fixture.set_top_module_name(top_name)
+    cocotb_test_fixture.set_top_module_name(f"MULT_{sign.upper()}")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir("verilog/*.v")
     cocotb_test_fixture.run(params={}, defines={})

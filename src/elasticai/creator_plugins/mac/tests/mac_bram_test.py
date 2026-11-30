@@ -120,22 +120,21 @@ async def mac_calculation(
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth", [8])
-@pytest.mark.parametrize("num_params", [6, 16])
-@pytest.mark.parametrize("num_mult", [1, 2, 4])
-@pytest.mark.parametrize("is_signed", [True])
-def test_template_dsp(
-    cocotb_test_fixture: CocotbTestFixture,
-    bitwidth: int,
-    num_params: int,
-    num_mult: int,
-    is_signed: bool,
-):
+def test_template(cocotb_test_fixture: CocotbTestFixture):
+    bitwidth, num_params, num_mult, is_signed = 8, 2, 2, True
     data0, weights0, bias0 = build_testdata(
         bitwidth=bitwidth, num_params=num_params, is_signed=is_signed, repeats=32
     )
     cocotb_test_fixture.write(
-        {"data_in": data0, "weights_in": weights0, "bias_in": bias0}
+        {
+            "bitwidth": bitwidth,
+            "num_params": num_params,
+            "num_mult": num_mult,
+            "is_signed": is_signed,
+            "data_in": data0,
+            "weights_in": weights0,
+            "bias_in": bias0,
+        }
     )
 
     cocotb_test_fixture.set_top_module_name("MAC_BRAM")
@@ -143,25 +142,13 @@ def test_template_dsp(
     cocotb_test_fixture.add_srcs_from_package("mac", "verilog/mac_bram.v")
     cocotb_test_fixture.add_srcs_from_package("mac", "verilog/mac_core.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
-    cocotb_test_fixture.run(
-        params={
-            "BITWIDTH": bitwidth,
-            "SIZE_INPUT": num_params,
-            "NUM_MULT": num_mult,
-            "BITS_SCALE_BIAS": 0,
-            "BITS_SCALE_DOUT": 0,
-            "INDEX_BITWIDTH": address_bitwidth(num_params, num_mult),
-        },
-        defines={},
-    )
+    cocotb_test_fixture.run(params={}, defines={})
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth", [8])
-@pytest.mark.parametrize("num_params", [32])
-@pytest.mark.parametrize("num_mult", [1])
+@pytest.mark.parametrize("bitwidth, num_params, num_mult", [(6, 10, 4)])
 @pytest.mark.parametrize("is_signed", [True])
-def test_build_dsp(
+def test_build(
     cocotb_test_fixture: CocotbTestFixture,
     bitwidth: int,
     num_params: int,

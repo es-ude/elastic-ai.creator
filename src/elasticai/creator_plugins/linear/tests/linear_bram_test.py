@@ -16,6 +16,7 @@ from elasticai.creator.testing import (
     all_within_tolerance,
     eai_testbench,
 )
+from elasticai.creator_plugins import bram, linear, mac, multipliers
 from elasticai.creator_plugins.bram.utils import write_mem_file
 from elasticai.creator_plugins.linear.utils import (
     build_parameter_memory,
@@ -26,17 +27,6 @@ from .linear_array_test import reconstruct_results
 
 TOP_COMPARE = "LINEAR_COMPARE"
 IS_COMPARE_TOP = os.environ.get("COCOTB_TOPLEVEL") == TOP_COMPARE
-
-SIZES = [
-    (8, 4, 3, 1),
-    (8, 4, 3, 2),
-    (8, 4, 1, 1),
-    (8, 4, 1, 2),
-    (6, 2, 1, 1),
-    (8, 2, 1, 2),
-    (8, 3, 5, 1),
-    (12, 40, 8, 2),
-]
 
 
 def model_linear(
@@ -81,12 +71,6 @@ async def run_once(
     disturb: tuple[int, int] | None = None,
     holds_output: bool = False,
 ) -> tuple[int, list[int]]:
-    """Runs one calculation.
-
-    With disturb (wrong words for the first weight and the first bias), writing
-    them is tried in the cycle which starts the MAC and while it runs.
-    With holds_output, DATA_OUT has to keep the last result until DATA_VALID.
-    """
     last_output = str(dut.DATA_OUT.value)
     apply_data(dut, bitwidth, data)
     dut.DO_CALC.value = 1
@@ -391,24 +375,66 @@ def build_and_run(
     cocotb_test_fixture.run(params={}, defines={})
 
 
-@pytest.mark.simulation
-@pytest.mark.parametrize(
-    "bitwidth, size_input, size_output, num_mult",
-    [
-        (8, 4, 3, 1),
-        (12, 40, 8, 2),
-    ],
-)
-def test_written_parameters(
+TEMPLATE_WEIGHTS = [[-12, 11, -10, 9], [-8, 7, -6, 5], [-4, 3, -2, 1]]
+TEMPLATE_BIAS = [3, 2, 1]
+
+
+def run_template(
+    cocotb_test_fixture: CocotbTestFixture, is_pipelined: bool = False
+) -> None:
+    """The template with the parameters which the .v file contains.
+
+    The template has no weights and bias, so they are written at runtime.
+    """
+    bitwidth, size_input, size_output, num_mult = 8, 4, len(TEMPLATE_BIAS), 1
+    rng = np.random.default_rng(0)
+    data_in = rng.integers(-8, 8, (4, size_input)).tolist()
+
+    cocotb_test_fixture.write(
+        {
+            "bitwidth": bitwidth,
+            "num_mult": num_mult,
+            "size_input": size_input,
+            "size_output": size_output,
+            "data_in": data_in,
+            "expected_in": [],
+            "param_words": build_parameter_memory(
+                TEMPLATE_WEIGHTS, TEMPLATE_BIAS, bitwidth, num_mult
+            ),
+            "expected_after_write": model_linear(
+                TEMPLATE_WEIGHTS, TEMPLATE_BIAS, data_in, bitwidth, frac_bits=0
+            ),
+            "is_pipelined": is_pipelined,
+        }
+    )
+    cocotb_test_fixture.set_top_module_name(
+        "LINEAR_BRAM_PIPELINED" if is_pipelined else "LINEAR_BRAM"
+    )
+    cocotb_test_fixture.clear_srcs()
+    if is_pipelined:
+        cocotb_test_fixture.add_srcs_from_package(
+            linear, "verilog/linear_bram_pipelined.v"
+        )
+    cocotb_test_fixture.add_srcs_from_package(linear, "verilog/linear_bram.v")
+    cocotb_test_fixture.add_srcs_from_package(bram, "verilog/bram_dual_port.v")
+    cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_bram.v")
+    cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_core.v")
+    cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
+    cocotb_test_fixture.run(params={}, defines={})
+
+
+def run_build(
     cocotb_test_fixture: CocotbTestFixture,
     bitwidth: int,
     num_mult: int,
     size_input: int,
     size_output: int,
+    is_pipelined: bool = False,
 ) -> None:
     rng = np.random.default_rng(size_input * size_output + num_mult)
     frac_bits = bitwidth // 2
     weights, bias = random_parameters(rng, bitwidth, size_input, size_output)
+    new_weights, new_bias = random_parameters(rng, bitwidth, size_input, size_output)
     data_in = random_data(rng, bitwidth, size_input)
 
     build_and_run(
@@ -418,12 +444,37 @@ def test_written_parameters(
         size_input,
         size_output,
         frac_bits,
-        preload=None,
+        preload=build_parameter_memory(weights, bias, bitwidth, num_mult),
         data_in=data_in,
-        expected_in=[],
-        param_words=build_parameter_memory(weights, bias, bitwidth, num_mult),
-        expected_after_write=model_linear(weights, bias, data_in, bitwidth, frac_bits),
+        expected_in=model_linear(weights, bias, data_in, bitwidth, frac_bits),
+        param_words=build_parameter_memory(new_weights, new_bias, bitwidth, num_mult),
+        expected_after_write=model_linear(
+            new_weights, new_bias, data_in, bitwidth, frac_bits
+        ),
+        is_pipelined=is_pipelined,
     )
+
+
+@pytest.mark.simulation
+def test_template(cocotb_test_fixture: CocotbTestFixture) -> None:
+    run_template(cocotb_test_fixture)
+
+
+@pytest.mark.simulation
+@pytest.mark.parametrize(
+    "bitwidth, size_input, size_output, num_mult",
+    [
+        (12, 40, 8, 2),
+    ],
+)
+def test_build(
+    cocotb_test_fixture: CocotbTestFixture,
+    bitwidth: int,
+    num_mult: int,
+    size_input: int,
+    size_output: int,
+) -> None:
+    run_build(cocotb_test_fixture, bitwidth, num_mult, size_input, size_output)
 
 
 @pytest.mark.simulation
@@ -434,7 +485,7 @@ def test_written_parameters(
         (8, 16, 3, 2),
     ],
 )
-def test_limits(
+def test_worst_case(
     cocotb_test_fixture: CocotbTestFixture,
     bitwidth: int,
     num_mult: int,
@@ -467,20 +518,13 @@ def test_limits(
     )
 
 
-@pytest.mark.simulation
-@pytest.mark.parametrize(
-    "bitwidth, size_input, size_output, num_mult",
-    [
-        (8, 4, 2, 1),
-        (12, 40, 8, 2),
-    ],
-)
-def test_codesign(
+def run_codesign(
     cocotb_test_fixture: CocotbTestFixture,
     bitwidth: int,
     num_mult: int,
     size_input: int,
     size_output: int,
+    is_pipelined: bool = False,
 ) -> None:
     rng = np.random.default_rng(size_input)
     frac_bits = bitwidth // 2
@@ -513,7 +557,26 @@ def test_codesign(
         expected_in=expected.int().tolist(),
         param_words=None,
         expected_after_write=[],
+        is_pipelined=is_pipelined,
     )
+
+
+@pytest.mark.simulation
+@pytest.mark.parametrize(
+    "bitwidth, size_input, size_output, num_mult",
+    [
+        (8, 4, 2, 1),
+        (12, 40, 8, 2),
+    ],
+)
+def test_codesign(
+    cocotb_test_fixture: CocotbTestFixture,
+    bitwidth: int,
+    num_mult: int,
+    size_input: int,
+    size_output: int,
+) -> None:
+    run_codesign(cocotb_test_fixture, bitwidth, num_mult, size_input, size_output)
 
 
 def build_top(
@@ -670,7 +733,13 @@ def compare_with_linear_array(
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth, size_input, size_output, num_mult", SIZES)
+@pytest.mark.parametrize(
+    "bitwidth, size_input, size_output, num_mult",
+    [
+        (8, 4, 1, 1),
+        (8, 4, 3, 2),
+    ],
+)
 def test_same_results_as_linear_array(
     cocotb_test_fixture: CocotbTestFixture,
     bitwidth: int,

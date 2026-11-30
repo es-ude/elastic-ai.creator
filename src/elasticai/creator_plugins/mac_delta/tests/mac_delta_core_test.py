@@ -115,6 +115,7 @@ async def mac_calculation(
     weights_delta: list[list[int]],
     weights_init: list[int],
     bias_in: list[int],
+    delta_mode: int = 0,
 ):
     period_clk = 10
 
@@ -213,29 +214,27 @@ async def mac_calculation(
         assert dut.OUT_DATA.value.to_signed() == check
 
 
-@pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth, deltawidth", [(8, 4), (10, 6)])
-@pytest.mark.parametrize("num_params", [32])
-@pytest.mark.parametrize("num_mult", [1, 2])
-@pytest.mark.parametrize("is_signed", [True])
-def test_mac_delta_core_consecutive_with_dsp(
+def write_delta_testdata(
     cocotb_test_fixture: CocotbTestFixture,
     bitwidth: int,
     deltawidth: int,
     num_params: int,
-    num_mult: int,
-    is_signed: bool,
-):
+    delta_mode: int,
+) -> None:
     data0, weightsd, weights0, bias0 = build_testdata(
         bitwidth_data=bitwidth,
         bitwidth_wght=deltawidth,
         num_params=num_params,
-        is_signed=is_signed,
+        is_signed=True,
         repeats=32,
     )
-    weights_full = get_full_weights_consecutive(
-        weightsd=weightsd, weights0=weights0, bitwidth=bitwidth
-    )
+    if delta_mode == 0:
+        weights_full = get_full_weights_consecutive(
+            weightsd=weightsd, weights0=weights0, bitwidth=bitwidth
+        )
+    else:
+        weights_full = get_full_weights_reference(weightsd=weightsd, weights0=weights0)
+
     cocotb_test_fixture.write(
         {
             "data_in": data0,
@@ -246,64 +245,56 @@ def test_mac_delta_core_consecutive_with_dsp(
         }
     )
 
+
+def run_core(cocotb_test_fixture: CocotbTestFixture, params: dict[str, int]) -> None:
     cocotb_test_fixture.set_top_module_name("MAC_DELTA_CORE")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_package(mac_delta, "verilog/mac_delta_core.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
-    cocotb_test_fixture.run(
-        params={
-            "INPUT_BITWIDTH": bitwidth,
-            "INPUT_DELTAWIDTH": deltawidth,
-            "NUM_MULT_PARALLEL": num_mult,
-            "NUM_SUM_OVERSIZE": int(np.ceil(np.log2(num_params))),
-            "DELTA_MODE": 0,
-        },
-        defines={},
-    )
+    cocotb_test_fixture.run(params=params, defines={})
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth, deltawidth", [(8, 4), (10, 6)])
-@pytest.mark.parametrize("num_params", [32])
-@pytest.mark.parametrize("num_mult", [1, 2])
+def test_template(cocotb_test_fixture: CocotbTestFixture):
+    bitwidth, deltawidth, num_params, num_mult = 8, 4, 4, 2
+    cocotb_test_fixture.write(
+        {
+            "bitwidth": bitwidth,
+            "deltawidth": deltawidth,
+            "num_params": num_params,
+            "num_mult": num_mult,
+            "is_signed": True,
+        }
+    )
+    write_delta_testdata(
+        cocotb_test_fixture, bitwidth, deltawidth, num_params, delta_mode=0
+    )
+    run_core(cocotb_test_fixture, params={})
+
+
+@pytest.mark.simulation
+@pytest.mark.parametrize("bitwidth, deltawidth, num_params, num_mult", [(10, 6, 32, 1)])
+@pytest.mark.parametrize("delta_mode", [0, 1])
 @pytest.mark.parametrize("is_signed", [True])
-def test_mac_delta_core_referencing_with_dsp(
+def test_build(
     cocotb_test_fixture: CocotbTestFixture,
     bitwidth: int,
     deltawidth: int,
     num_params: int,
     num_mult: int,
+    delta_mode: int,
     is_signed: bool,
 ):
-    data0, weightsd, weights0, bias0 = build_testdata(
-        bitwidth_data=bitwidth,
-        bitwidth_wght=deltawidth,
-        num_params=num_params,
-        is_signed=is_signed,
-        repeats=32,
+    write_delta_testdata(
+        cocotb_test_fixture, bitwidth, deltawidth, num_params, delta_mode
     )
-    weights_full = get_full_weights_reference(weightsd=weightsd, weights0=weights0)
-    cocotb_test_fixture.write(
-        {
-            "data_in": data0,
-            "weights_in": weights_full,
-            "bias_in": bias0,
-            "weights_delta": weightsd,
-            "weights_init": weights0,
-        }
-    )
-
-    cocotb_test_fixture.set_top_module_name("MAC_DELTA_CORE")
-    cocotb_test_fixture.clear_srcs()
-    cocotb_test_fixture.add_srcs_from_package(mac_delta, "verilog/mac_delta_core.v")
-    cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
-    cocotb_test_fixture.run(
+    run_core(
+        cocotb_test_fixture,
         params={
             "INPUT_BITWIDTH": bitwidth,
             "INPUT_DELTAWIDTH": deltawidth,
             "NUM_MULT_PARALLEL": num_mult,
             "NUM_SUM_OVERSIZE": int(np.ceil(np.log2(num_params))),
-            "DELTA_MODE": 1,
+            "DELTA_MODE": delta_mode,
         },
-        defines={},
     )

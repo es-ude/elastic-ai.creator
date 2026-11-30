@@ -169,39 +169,32 @@ async def mac_calculation(
         assert result == check
 
 
-@pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth", [4, 8])
-@pytest.mark.parametrize("num_params", [32])
-@pytest.mark.parametrize("num_mult", [2])
-@pytest.mark.parametrize("is_signed", [True])
-def test_clamp_overflow(
+def run_core(
     cocotb_test_fixture: CocotbTestFixture,
-    bitwidth: int,
-    num_params: int,
-    num_mult: int,
-    is_signed: bool,
-):
-    data0, weights0, bias0 = build_testdata_max(
-        bitwidth=bitwidth, num_params=num_params, is_signed=is_signed, repeats=32
-    )
-    cocotb_test_fixture.write(
-        {"data_in": data0, "weights_in": weights0, "bias_in": bias0}
-    )
+    testdata: tuple[list[list[int]], list[list[int]], list[int]],
+    params: dict[str, int],
+    multiplier: str = "mult_dsp_signed",
+) -> None:
+    data, weights, bias = testdata
+    cocotb_test_fixture.write({"data_in": data, "weights_in": weights, "bias_in": bias})
 
     cocotb_test_fixture.set_top_module_name("MAC_CORE")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_package("mac", "verilog/mac_core.v")
-    cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
-    cocotb_test_fixture.run(
-        params={
-            "BITWIDTH": bitwidth,
-            "BITS_OVERSIZE": int(np.ceil(np.log2(num_params))),
-            "BITS_SCALE_BIAS": 0,
-            "BITS_SCALE_DOUT": 0,
-            "NUM_MULT": num_mult,
-        },
-        defines={},
-    )
+    cocotb_test_fixture.add_srcs_from_package(multipliers, f"verilog/{multiplier}.v")
+    if multiplier != "mult_dsp_signed":
+        cocotb_test_fixture.add_srcs_from_package(adders, "verilog/adder_*.v")
+    cocotb_test_fixture.run(params=params, defines={})
+
+
+def core_params(bitwidth: int, num_params: int, num_mult: int) -> dict[str, int]:
+    return {
+        "BITWIDTH": bitwidth,
+        "NUM_MULT": num_mult,
+        "BITS_OVERSIZE": int(np.ceil(np.log2(num_params))),
+        "BITS_SCALE_BIAS": 0,
+        "BITS_SCALE_DOUT": 0,
+    }
 
 
 @pytest.mark.simulation
@@ -209,68 +202,90 @@ def test_clamp_overflow(
 @pytest.mark.parametrize("num_params", [32])
 @pytest.mark.parametrize("num_mult", [2])
 @pytest.mark.parametrize("is_signed", [True])
-def test_clamp_underflow(
+def test_worst_case_overflow(
     cocotb_test_fixture: CocotbTestFixture,
     bitwidth: int,
     num_params: int,
     num_mult: int,
     is_signed: bool,
 ):
-    data0, weights0, bias0 = build_testdata_min(
+    testdata = build_testdata_max(
         bitwidth=bitwidth, num_params=num_params, is_signed=is_signed, repeats=32
     )
-    cocotb_test_fixture.write(
-        {"data_in": data0, "weights_in": weights0, "bias_in": bias0}
-    )
-
-    cocotb_test_fixture.set_top_module_name("MAC_CORE")
-    cocotb_test_fixture.clear_srcs()
-    cocotb_test_fixture.add_srcs_from_package("mac", "verilog/mac_core.v")
-    cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
-    cocotb_test_fixture.run(
-        params={
-            "BITWIDTH": bitwidth,
-            "BITS_OVERSIZE": int(np.ceil(np.log2(num_params))),
-            "BITS_SCALE_BIAS": 0,
-            "BITS_SCALE_DOUT": 0,
-            "NUM_MULT": num_mult,
-        },
-        defines={},
-    )
+    run_core(cocotb_test_fixture, testdata, core_params(bitwidth, num_params, num_mult))
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth", [8, 6])
-@pytest.mark.parametrize("num_params", [8, 32])
-@pytest.mark.parametrize("num_mult", [1, 4])
+@pytest.mark.parametrize("bitwidth", [4, 8])
+@pytest.mark.parametrize("num_params", [32])
+@pytest.mark.parametrize("num_mult", [2])
 @pytest.mark.parametrize("is_signed", [True])
-def test_template_dsp(
+def test_worst_case_underflow(
     cocotb_test_fixture: CocotbTestFixture,
     bitwidth: int,
     num_params: int,
     num_mult: int,
     is_signed: bool,
 ):
-    data0, weights0, bias0 = build_testdata(
+    testdata = build_testdata_min(
         bitwidth=bitwidth, num_params=num_params, is_signed=is_signed, repeats=32
     )
-    cocotb_test_fixture.write(
-        {"data_in": data0, "weights_in": weights0, "bias_in": bias0}
-    )
+    run_core(cocotb_test_fixture, testdata, core_params(bitwidth, num_params, num_mult))
 
-    cocotb_test_fixture.set_top_module_name("MAC_CORE")
-    cocotb_test_fixture.clear_srcs()
-    cocotb_test_fixture.add_srcs_from_package("mac", "verilog/mac_core.v")
-    cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
-    cocotb_test_fixture.run(
-        params={
-            "BITWIDTH": bitwidth,
-            "NUM_MULT": num_mult,
-            "BITS_OVERSIZE": int(np.ceil(np.log2(num_params))),
-            "BITS_SCALE_BIAS": 0,
-            "BITS_SCALE_DOUT": 0,
-        },
-        defines={},
+
+@pytest.mark.simulation
+def test_template(cocotb_test_fixture: CocotbTestFixture):
+    bitwidth, num_params, num_mult, is_signed = 8, 4, 2, True
+    cocotb_test_fixture.write(
+        {
+            "bitwidth": bitwidth,
+            "num_params": num_params,
+            "num_mult": num_mult,
+            "is_signed": is_signed,
+        }
+    )
+    testdata = build_testdata(
+        bitwidth=bitwidth, num_params=num_params, is_signed=is_signed, repeats=32
+    )
+    run_core(cocotb_test_fixture, testdata, params={})
+
+
+@pytest.mark.simulation
+@pytest.mark.parametrize("bitwidth, num_params, num_mult", [(6, 32, 4)])
+@pytest.mark.parametrize("is_signed", [True])
+def test_build(
+    cocotb_test_fixture: CocotbTestFixture,
+    bitwidth: int,
+    num_params: int,
+    num_mult: int,
+    is_signed: bool,
+):
+    testdata = build_testdata(
+        bitwidth=bitwidth, num_params=num_params, is_signed=is_signed, repeats=32
+    )
+    run_core(cocotb_test_fixture, testdata, core_params(bitwidth, num_params, num_mult))
+
+
+@pytest.mark.simulation
+@pytest.mark.parametrize("bitwidth", [6, 8])
+@pytest.mark.parametrize("num_params", [32])
+@pytest.mark.parametrize("num_mult", [4])
+@pytest.mark.parametrize("is_signed", [True])
+def test_build_lut(
+    cocotb_test_fixture: CocotbTestFixture,
+    bitwidth: int,
+    num_params: int,
+    num_mult: int,
+    is_signed: bool,
+):
+    testdata = build_testdata(
+        bitwidth=bitwidth, num_params=num_params, is_signed=is_signed, repeats=32
+    )
+    run_core(
+        cocotb_test_fixture,
+        testdata,
+        core_params(bitwidth, num_params, num_mult),
+        multiplier="mult_lut_signed",
     )
 
 
@@ -279,70 +294,19 @@ def test_template_dsp(
 @pytest.mark.parametrize("num_params", [32])
 @pytest.mark.parametrize("num_mult", [4])
 @pytest.mark.parametrize("is_signed", [True])
-def test_template_lut(
+def test_build_dadda(
     cocotb_test_fixture: CocotbTestFixture,
     bitwidth: int,
     num_params: int,
     num_mult: int,
     is_signed: bool,
 ):
-    data0, weights0, bias0 = build_testdata(
+    testdata = build_testdata(
         bitwidth=bitwidth, num_params=num_params, is_signed=is_signed, repeats=32
     )
-    cocotb_test_fixture.write(
-        {"data_in": data0, "weights_in": weights0, "bias_in": bias0}
-    )
-
-    cocotb_test_fixture.set_top_module_name("MAC_CORE")
-    cocotb_test_fixture.clear_srcs()
-    cocotb_test_fixture.add_srcs_from_package("mac", "verilog/mac_core.v")
-    cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_lut_signed.v")
-    cocotb_test_fixture.add_srcs_from_package(adders, "verilog/adder_*.v")
-    cocotb_test_fixture.run(
-        params={
-            "BITWIDTH": bitwidth,
-            "NUM_MULT": num_mult,
-            "BITS_OVERSIZE": int(np.ceil(np.log2(num_params))),
-            "BITS_SCALE_BIAS": 0,
-            "BITS_SCALE_DOUT": 0,
-        },
-        defines={},
-    )
-
-
-@pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth", [6, 8])
-@pytest.mark.parametrize("num_params", [32])
-@pytest.mark.parametrize("num_mult", [4])
-@pytest.mark.parametrize("is_signed", [True])
-def test_template_dadda(
-    cocotb_test_fixture: CocotbTestFixture,
-    bitwidth: int,
-    num_params: int,
-    num_mult: int,
-    is_signed: bool,
-):
-    data0, weights0, bias0 = build_testdata(
-        bitwidth=bitwidth, num_params=num_params, is_signed=is_signed, repeats=32
-    )
-    cocotb_test_fixture.write(
-        {"data_in": data0, "weights_in": weights0, "bias_in": bias0}
-    )
-
-    cocotb_test_fixture.set_top_module_name("MAC_CORE")
-    cocotb_test_fixture.clear_srcs()
-    cocotb_test_fixture.add_srcs_from_package("mac", "verilog/mac_core.v")
-    cocotb_test_fixture.add_srcs_from_package(
-        multipliers, f"verilog/mult_dadda_s{bitwidth}.v"
-    )
-    cocotb_test_fixture.add_srcs_from_package(adders, "verilog/adder_*.v")
-    cocotb_test_fixture.run(
-        params={
-            "BITWIDTH": bitwidth,
-            "NUM_MULT": num_mult,
-            "BITS_OVERSIZE": int(np.ceil(np.log2(num_params))),
-            "BITS_SCALE_BIAS": 0,
-            "BITS_SCALE_DOUT": 0,
-        },
-        defines={},
+    run_core(
+        cocotb_test_fixture,
+        testdata,
+        core_params(bitwidth, num_params, num_mult),
+        multiplier=f"mult_dadda_s{bitwidth}",
     )

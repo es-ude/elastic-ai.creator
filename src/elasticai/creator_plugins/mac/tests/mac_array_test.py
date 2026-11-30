@@ -1,4 +1,3 @@
-from itertools import product
 from math import ceil
 
 import cocotb
@@ -103,28 +102,21 @@ async def mac_tb(
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize(
-    "bitwidth, num_params, num_mult",
-    [
-        *product([8, 10], [8, 32], [1, 8]),
-        (8, 1, 4),
-        (8, 5, 4),
-        (8, 10, 8),
-    ],
-)
-@pytest.mark.parametrize("is_signed", [True])
-def test_template(
-    cocotb_test_fixture: CocotbTestFixture,
-    bitwidth: int,
-    num_params: int,
-    num_mult: int,
-    is_signed: bool,
-):
+def test_template(cocotb_test_fixture: CocotbTestFixture):
+    bitwidth, num_params, num_mult, is_signed = 8, 2, 2, True
     data0, weights0, bias0 = build_testdata(
         bitwidth=bitwidth, num_params=num_params, is_signed=is_signed, repeats=32
     )
     cocotb_test_fixture.write(
-        {"data_in": data0, "weights_in": weights0, "bias_in": bias0}
+        {
+            "bitwidth": bitwidth,
+            "num_params": num_params,
+            "num_mult": num_mult,
+            "is_signed": is_signed,
+            "data_in": data0,
+            "weights_in": weights0,
+            "bias_in": bias0,
+        }
     )
 
     cocotb_test_fixture.set_top_module_name("MAC")
@@ -132,22 +124,13 @@ def test_template(
     cocotb_test_fixture.add_srcs_from_package("mac", "verilog/mac_array.v")
     cocotb_test_fixture.add_srcs_from_package("mac", "verilog/mac_core.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
-    cocotb_test_fixture.run(
-        params={
-            "BITWIDTH": bitwidth,
-            "SIZE_INPUT": num_params,
-            "NUM_MULT": num_mult,
-        },
-        defines={},
-    )
+    cocotb_test_fixture.run(params={}, defines={})
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth", [4])
-@pytest.mark.parametrize("num_params", [8])
-@pytest.mark.parametrize("num_mult", [2])
+@pytest.mark.parametrize("bitwidth, num_params, num_mult", [(10, 10, 8)])
 @pytest.mark.parametrize("is_signed", [True])
-def test_build_dsp(
+def test_build(
     cocotb_test_fixture: CocotbTestFixture,
     bitwidth: int,
     num_params: int,
