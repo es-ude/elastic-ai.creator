@@ -1,6 +1,7 @@
 from functools import partial
 
 from elasticai.creator.nn.fixed_point.linear.layer import Linear as FPLinear1d
+from elasticai.creator.vhdl.fxp_deprecation import warn_fxp_vhdl_deprecated
 
 from ._common_imports import (
     Design,
@@ -72,6 +73,7 @@ class LSTMNetworkDesign(Design):
         return self._port
 
     def save_to(self, destination: Path) -> None:
+        warn_fxp_vhdl_deprecated(self.name)
         self._lstm.save_to(destination)
         self._linear_layer.save_to(destination.create_subpath(self._linear_layer.name))
         destination.create_subpath(self._subpath_name).as_file(".vhd").write(

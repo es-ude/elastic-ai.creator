@@ -33,6 +33,9 @@ How to read the tables:
   stated otherwise. For the integer formats the folder is given: the class is
   in a module inside `nn/integer/<folder>/` or `nn/integer/MPQ/<folder>/`, e.g.
   `from elasticai.creator.nn.integer.linear.linear import Linear`.
+- The VHDL export of the FxP layers is deprecated and will be replaced by the
+  Verilog export in the future, which is still experimental. Building VHDL for
+  an FxP layer emits a `FutureWarning`.
 
 ### Dense and convolution layers
 

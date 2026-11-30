@@ -8,6 +8,7 @@ from elasticai.creator.file_generation.template import (
 from elasticai.creator.vhdl.auto_wire_protocols.port_definitions import create_port
 from elasticai.creator.vhdl.design.design import Design
 from elasticai.creator.vhdl.design.ports import Port
+from elasticai.creator.vhdl.fxp_deprecation import warn_fxp_vhdl_deprecated
 from elasticai.creator.vhdl.shared_designs.rom import (
     Rom,
 )
@@ -84,6 +85,7 @@ class Conv1dDesign(Design, Conv1dDesignProtocol):
         return result
 
     def save_to(self, destination: Path) -> None:
+        warn_fxp_vhdl_deprecated(self.name)
         print(self.name)
         rom_name = dict(weights=f"{self.name}_w_rom", bias=f"{self.name}_b_rom")
         template = InProjectTemplate(

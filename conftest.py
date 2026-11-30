@@ -21,6 +21,16 @@ def _env5_found() -> bool:
     return len(probe_for_devices()) > 0
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Hides the deprecation warning of the FxP VHDL designs in simulation tests."""
+    ignore_vhdl_deprecation = pytest.mark.filterwarnings(
+        "ignore:Building VHDL for :FutureWarning"
+    )
+    for item in items:
+        if item.get_closest_marker("simulation") or item.get_closest_marker("ghdl"):
+            item.add_marker(ignore_vhdl_deprecation)
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_setup(item: pytest.Item) -> None:
     """Skips each hardware test if no enV5 is connected."""

@@ -1,5 +1,6 @@
 from elasticai.creator.file_generation.savable import Path, Savable
 from elasticai.creator.file_generation.template import InProjectTemplate
+from elasticai.creator.vhdl.fxp_deprecation import warn_fxp_vhdl_deprecated
 
 
 class MacDesign(Savable):
@@ -9,6 +10,7 @@ class MacDesign(Savable):
         self._fxp_params = fxp_params
 
     def save_to(self, destination: Path) -> None:
+        warn_fxp_vhdl_deprecated(self._name)
         wrapper = InProjectTemplate(
             package="elasticai.creator.nn.fixed_point.mac",
             file_name="mac_design.tpl.vhd",
