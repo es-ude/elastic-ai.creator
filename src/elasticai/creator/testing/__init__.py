@@ -5,11 +5,7 @@ from .cocotb_func import (
 )
 from .cocotb_prepare import build_report_folder_and_testdata, read_testdata
 from .cocotb_pytest import CocotbTestFixture, cocotb_test_fixture, eai_testbench
-from .cocotb_runner import (
-    check_cocotb_test_result,
-    run_cocotb_sim,
-    run_cocotb_sim_for_src_dir,
-)
+from .cocotb_runner import run_cocotb_sim, run_cocotb_sim_for_src_dir
 from .cocotb_stream import (
     ResetControl,
     StreamInterface,
@@ -32,7 +28,6 @@ __all__ = [
     "run_cocotb_sim",
     "CocotbTestFixture",
     "run_cocotb_sim_for_src_dir",
-    "check_cocotb_test_result",
     "build_report_folder_and_testdata",
     "read_testdata",
     "GHDLSimulator",
