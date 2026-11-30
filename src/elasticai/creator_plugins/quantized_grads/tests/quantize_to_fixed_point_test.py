@@ -1,18 +1,19 @@
 import torch
 
-from elasticai.creator_plugins.quantized_grads.fixed_point import FixedPointConfigV2
+from elasticai.creator.arithmetic import FxpParams
 from elasticai.creator_plugins.quantized_grads.fixed_point.quantize_to_fixed_point import (
     _clamp,
     _round_to_fixed_point_hte,
+    fxp_params_as_tensors,
     quantize_to_fxp_hte,
 )
 
 
 def test_round_determinstic_to_fixed_point():
-    conf = FixedPointConfigV2(total_bits=8, frac_bits=2)
+    resolution, _, _ = fxp_params_as_tensors(FxpParams(total_bits=8, frac_bits=2))
     x = torch.arange(-2, 2.1, step=0.1, dtype=torch.float32)
 
-    actual = _round_to_fixed_point_hte(x, conf.resolution_per_int)
+    actual = _round_to_fixed_point_hte(x, resolution)
     expected = torch.Tensor(
         [
             -2.0,
@@ -62,26 +63,28 @@ def test_round_determinstic_to_fixed_point():
 
 
 def test_clamp_to_fixed_point():
-    conf = FixedPointConfigV2(total_bits=4, frac_bits=2)
+    _, minimum, maximum = fxp_params_as_tensors(FxpParams(total_bits=4, frac_bits=2))
     x = torch.arange(-3, 4, dtype=torch.float32)
 
     actual = _clamp(
         number=x,
-        minimum_as_rational=conf.minimum_as_rational,
-        maximum_as_rational=conf.maximum_as_rational,
+        minimum_as_rational=minimum,
+        maximum_as_rational=maximum,
     )
     expected = torch.Tensor([-2.0, -2.0, -1.0, 0.0, 1.0, 1.75, 1.75])
     assert torch.equal(actual, expected)
 
 
 def test_quantize_determinstic_to_fixed_point():
-    conf = FixedPointConfigV2(total_bits=4, frac_bits=2)
+    resolution, minimum, maximum = fxp_params_as_tensors(
+        FxpParams(total_bits=4, frac_bits=2)
+    )
     x = torch.arange(-3, 3.1, step=0.33, dtype=torch.float32)
     actual = quantize_to_fxp_hte(
         number=x,
-        resolution_per_int=conf.resolution_per_int,
-        minimum_as_rational=conf.minimum_as_rational,
-        maximum_as_rational=conf.maximum_as_rational,
+        resolution_per_int=resolution,
+        minimum_as_rational=minimum,
+        maximum_as_rational=maximum,
     )
     expected = torch.Tensor(
         [

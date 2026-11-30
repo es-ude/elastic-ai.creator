@@ -1,6 +1,17 @@
 import torch
 from torch import Tensor
 
+from elasticai.creator.arithmetic import FxpParams
+
+
+def fxp_params_as_tensors(params: FxpParams) -> tuple[Tensor, Tensor, Tensor]:
+    """Returns resolution per int, minimum and maximum as tensors of shape (1,)."""
+    return (
+        torch.tensor([1 / params.minimum_step_as_rational]),
+        torch.tensor([params.minimum_as_rational]),
+        torch.tensor([params.maximum_as_rational]),
+    )
+
 
 class Round(torch.autograd.Function):
     """

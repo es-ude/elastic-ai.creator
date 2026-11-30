@@ -1,3 +1,5 @@
+import dataclasses
+
 import pytest
 import torch
 
@@ -301,3 +303,9 @@ def test_rational_underflow(total_bits: int, frac_bits: int, is_signed: bool) ->
 
     rslt = sets.rational_out_underflow(torch.asarray(stimuli)).tolist()
     assert rslt == check
+
+
+def test_fxp_params_are_frozen() -> None:
+    params = FxpParams(total_bits=8, frac_bits=2)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        params.total_bits = 4
