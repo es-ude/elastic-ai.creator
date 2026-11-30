@@ -1,4 +1,5 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any, Optional, Protocol
 
 import torch
@@ -43,6 +44,12 @@ class LSTMCell(torch.nn.Module):
         )
         self.sigmoid = sigmoid_factory()
         self.tanh = tanh_factory()
+
+    @contextmanager
+    def cached_params(self) -> Iterator[None]:
+        """Quantizes weights and biases once for all steps inside the context."""
+        with self.linear_ih.cached_params(), self.linear_hh.cached_params():
+            yield
 
     def _initialize_previous_state(
         self, x: torch.Tensor, state: Optional[tuple[torch.Tensor, torch.Tensor]]

@@ -96,7 +96,7 @@ async def batchnorm_linear_tb(
             print(f"result: {result}")
             print(f"expected: {expected_batch}")
     await ClockCycles(dut.CLK_SYS, 4)
-    assert wrong_cases <= 1
+    assert wrong_cases == 0
 
 
 @pytest.mark.simulation
