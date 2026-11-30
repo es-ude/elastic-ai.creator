@@ -51,6 +51,7 @@ class Conv1d(DesignCreatorModule, nn.Conv1d):
         padding: int | str,
         seq_len: int,
         quant_bits: int,
+        bias: bool = True,
         quant_data_dir: str | None = None,
         device: torch.device | str = torch.device("cpu"),
     ):
@@ -65,6 +66,8 @@ class Conv1d(DesignCreatorModule, nn.Conv1d):
                 see the BUG comment below.
             seq_len: Sequence length of the inputs.
             quant_bits: Bit width of inputs, outputs and weights.
+            bias: Add a learnable bias to the outputs. The VHDL design always
+                has a bias ROM, so without bias it is filled with zeros.
             quant_data_dir: Directory for the quantized inputs and outputs
                 saved by `int_forward`. `None` disables saving.
             device: Device of the quantization parameters.
@@ -74,6 +77,7 @@ class Conv1d(DesignCreatorModule, nn.Conv1d):
             out_channels=out_channels,
             kernel_size=kernel_size,
             padding=padding,
+            bias=bias,
         )
         self.seq_len = seq_len
 
@@ -105,6 +109,14 @@ class Conv1d(DesignCreatorModule, nn.Conv1d):
         Args:
             name: Name of the VHDL entity.
         """
+        # TODO: skip the bias ROM in the VHDL templates when there is no bias,
+        # instead of filling it with zeros.
+        if self.q_bias is None:
+            q_bias = [0] * self.out_channels
+            z_b = 0
+        else:
+            q_bias = self.q_bias.tolist()
+            z_b = self.bias_QParams.zero_point.item()
         return Conv1dDesign(
             name=name,
             data_width=self.quant_bits,
@@ -115,12 +127,12 @@ class Conv1d(DesignCreatorModule, nn.Conv1d):
             padding=self.padding,
             padding_len=self.padding_len,
             weights=self.q_weights.tolist(),
-            bias=self.q_bias.tolist(),
+            bias=q_bias,
             m_q=self.scale_factor_m_q.item(),
             m_q_shift=self.scale_factor_m_q_shift.item(),
             z_x=self.inputs_QParams.zero_point.item(),
             z_w=self.weight_QParams.zero_point.item(),
-            z_b=self.bias_QParams.zero_point.item(),
+            z_b=z_b,
             z_y=self.outputs_QParams.zero_point.item(),
             work_library_name="work",
             resource_option="auto",
@@ -173,6 +185,8 @@ class Conv1d(DesignCreatorModule, nn.Conv1d):
         if self.bias is not None:
             self.q_bias = self._get_quantized_bias()
             self.tmp_quant_bits += 1
+        else:
+            self.q_bias = None
 
         self.scale_factor_M = (
             self.inputs_QParams.scale_factor * self.weight_QParams.scale_factor
