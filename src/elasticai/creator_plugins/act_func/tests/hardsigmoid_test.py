@@ -39,9 +39,13 @@ async def check_transfer_function(dut, total_bits: int, frac_bits: int):
 @pytest.mark.simulation
 @pytest.mark.parametrize("total_bits", [8])
 @pytest.mark.parametrize("frac_bits", [4])
-def test_hardsigmoid(
+def test_template(
     cocotb_test_fixture: CocotbTestFixture, total_bits: int, frac_bits: int
 ):
+    cocotb_test_fixture.clear_srcs()
+    cocotb_test_fixture.add_srcs_from_package(
+        "act_func", glob_pattern="verilog/hardsigmoid.v"
+    )
     cocotb_test_fixture.set_top_module_name("ACT_HARDSIGMOID")
     cocotb_test_fixture.run(params={}, defines={})
 
