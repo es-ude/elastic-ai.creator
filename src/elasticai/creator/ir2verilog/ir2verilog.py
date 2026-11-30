@@ -1,6 +1,7 @@
 import warnings
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from itertools import starmap
 from typing import Any, Protocol, TypeAlias, override
 
@@ -97,7 +98,12 @@ class _StaticFileSymbol:
         self._file = file
 
     def load_verilog(self, receiver: Ir2Verilog) -> None:
-        receiver.register_static(self._file.name, self._file.get_content)
+        receiver.register_static(self._file.name, self._get_content)
+
+    def _get_content(self) -> str:
+        return self._file.get_content().replace(
+            "§{date_copy_created}", datetime.now().strftime("%m/%d/%Y, %H:%M:%S")
+        )
 
 
 class PluginLoader(PluginLoaderBase):
