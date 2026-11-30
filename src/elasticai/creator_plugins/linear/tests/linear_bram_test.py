@@ -298,6 +298,19 @@ async def linear_equivalence_tb(
             await run(data_in[1], expected_in[1])
             await ClockCycles(dut.CLK_SYS, 4)
 
+    apply_data(dut, bitwidth, data_in[0])
+    dut.DO_CALC.value = 1
+    await ClockCycles(dut.CLK_SYS, 1)
+    dut.EN.value = 0
+    dut.DO_CALC.value = 0
+    await ClockCycles(dut.CLK_SYS, 4)
+    dut.EN.value = 1
+    for _ in range(2 * num_cycles_bram):
+        await FallingEdge(dut.CLK_SYS)
+        assert dut.ARRAY_DATA_VALID.value == 0
+        assert dut.BRAM_DATA_VALID.value == 0
+    await run(data_in[1], expected_in[1])
+
 
 def random_parameters(
     rng: np.random.Generator, bitwidth: int, size_input: int, size_output: int
