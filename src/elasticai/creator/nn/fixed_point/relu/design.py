@@ -12,10 +12,9 @@ from elasticai.creator_plugins.act_func.utils import load_and_plugin
 
 
 class ReLU(Design):
-    def __init__(self, name: str, total_bits: int, use_clock: bool) -> None:
+    def __init__(self, name: str, total_bits: int) -> None:
         super().__init__(name)
         self._total_bits = total_bits
-        self._clock_option = "true" if use_clock else "false"
 
     @property
     def port(self) -> Port:
@@ -29,7 +28,6 @@ class ReLU(Design):
                 parameters=dict(
                     layer_name=self.name,
                     data_width=str(self._total_bits),
-                    clock_option=self._clock_option,
                 ),
             )
             destination.create_subpath(self.name).as_file(".vhd").write(template)
