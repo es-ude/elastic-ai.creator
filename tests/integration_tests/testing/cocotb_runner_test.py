@@ -12,9 +12,9 @@ from elasticai.creator.testing.cocotb_runner import (
 )
 
 _path2src = str(
-    Path(get_full_path("tests.unit_tests.testing", "cocotb_runner_tb.py")).parent
+    Path(get_full_path("tests.integration_tests.testing", "cocotb_runner_tb.py")).parent
 )
-_path2tb = "tests.unit_tests.testing.cocotb_runner_tb"
+_path2tb = "tests.integration_tests.testing.cocotb_runner_tb"
 
 
 @pytest.mark.simulation
@@ -143,7 +143,7 @@ def test_vhdl_with_defines_with_params() -> None:
 @pytest.mark.simulation
 def test_verilog_with_run_direct() -> None:
     run_cocotb_sim(
-        src_files=[f"{_path2src}/cocotb_runner_tb.vhd"],
+        src_files=[f"{_path2src}/cocotb_runner_tb.v"],
         top_module_name="COCOTB_TEST",
         cocotb_test_module=_path2tb,
         params={},
