@@ -5,8 +5,8 @@ import torch
 
 from elasticai.creator.base_modules.lstm import LSTM
 from elasticai.creator.base_modules.lstm_cell import LSTMCell
+from tests.system_tests.base_modules.lstm_cell_test import PlainOperations
 from tests.tensor_test_case import TensorTestCase
-from tests.unit_tests.base_modules.lstm_cell_test import PlainOperations
 
 
 def create_lstm(
