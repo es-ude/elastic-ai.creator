@@ -48,9 +48,7 @@ release = ["git-cliff>=2.7.0"]
 testing = [
   "coverage>=7.6.9",
   "elasticai-experiment-framework>=0.2.0",
-  "elasticai-usbprotocol",
   "hypothesis>=6.124.7",
-  "pyserial>=3.5",
   "pytest>=8.3.4",
   "pytest-cov>=6.0.0",
   "pytest-xdist>=3.8.0",
@@ -262,7 +260,6 @@ explicit = true
 [tool.uv.sources]
 torch = [{ index = "pytorch" }]
 torchvision = [{ index = "pytorch" }]
-elasticai-usbprotocol = { git = "https://github.com/es-ude/elastic-ai.runtime.enV5" }
 
 [tool.uv.workspace]
 members = [

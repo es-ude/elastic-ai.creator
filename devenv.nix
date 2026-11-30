@@ -70,7 +70,7 @@ in {
       exec = ''${uv_run} --all-packages python -m pytest -m "(simulation or slow or ghdl) and not hardware"  -n auto'';
     };
     run_hw_tests = {
-      exec = ''${uv_run} run python -m pytest -m hardware "@$"'';
+      exec = ''${uv_run} --all-packages python -m pytest -m hardware "$@"'';
       description = ''        Run hw tests depending on the experiment framework. This uses a different import mode to resolve
                       import issues. IMPORTANT: this is only temporary and will be solved more naturally in the future'';
     };

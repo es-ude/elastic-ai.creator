@@ -1,5 +1,7 @@
 import os
+from functools import cache
 
+import pytest
 from hypothesis import settings
 
 pytest_plugins = ["elasticai.creator.testing"]
@@ -7,6 +9,20 @@ pytest_plugins = ["elasticai.creator.testing"]
 settings.register_profile("fast", max_examples=25, deadline=None)
 settings.register_profile("ci", max_examples=100)
 settings.load_profile(os.getenv("HYPOTHESIS_PROFILE", "ci"))
+
+
+@cache
+def _env5_found() -> bool:
+    from elasticai.experiment_framework.remote_control import probe_for_devices
+
+    return len(probe_for_devices()) > 0
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    """Skips each hardware test if no enV5 is connected."""
+    if item.get_closest_marker("hardware") is not None and not _env5_found():
+        pytest.skip("no enV5 found by probe_for_devices()")
 
 
 def pytest_sessionstart(session):
