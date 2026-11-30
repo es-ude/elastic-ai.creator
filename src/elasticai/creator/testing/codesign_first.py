@@ -43,8 +43,7 @@ class CodesignFirst:
         items.sort(key=lambda item: (order[item.path], not _is_codesign(item)))
         for item in items:
             if item.path in files and (_is_codesign(item) or _is_diagnosis(item)):
-                group = item.nodeid.split("::")[0]
-                item.add_marker(pytest.mark.xdist_group(group))
+                item.add_marker(pytest.mark.xdist_group(item.path.stem))
 
     def pytest_collection_finish(self, session: pytest.Session) -> None:
         """Called after deselection, so only selected codesign tests are expected."""
