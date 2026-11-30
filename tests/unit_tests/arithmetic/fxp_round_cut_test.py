@@ -11,6 +11,7 @@ from elasticai.creator.nn.fixed_point.fxp_round_cut import (
     CutToFixedPoint,
     FloorToFixedPoint,
     RoundToFixedPoint,
+    StochasticRoundToFixedPoint,
 )
 from tests.tensor_test_case import assertTensorEqual
 
@@ -100,3 +101,10 @@ def test_floor_out_of_bounds(val_in: float, val_out: float) -> None:
     inputs = torch.tensor([val_in])
     with pytest.raises(ValueError):
         _ = floor_to_fxp(inputs)
+
+
+@pytest.mark.parametrize("val_in", [-2.5, -2.01, 1.76, 2.0])
+def test_stochastic_round_out_of_bounds(val_in: float) -> None:
+    config = FxpArithmetic(FxpParams(total_bits=4, frac_bits=2, signed=True))
+    with pytest.raises(ValueError):
+        _ = StochasticRoundToFixedPoint.apply(torch.tensor([val_in]), config)

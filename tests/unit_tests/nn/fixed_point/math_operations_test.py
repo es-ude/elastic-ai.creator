@@ -1,3 +1,4 @@
+import pytest
 import torch
 
 from elasticai.creator.arithmetic import (
@@ -58,3 +59,89 @@ class FixedPointMathOperationsTest(TensorTestCase):
         actual = self.operations.quantize(a)
         expected = [-0.5, 1.5, 0.5, 0.75]
         self.assertTensorEqual(expected, actual)
+
+
+@pytest.fixture
+def operations() -> MathOperations:
+    return MathOperations(
+        config=FxpArithmetic(FxpParams(total_bits=4, frac_bits=2, signed=True))
+    )
+
+
+@pytest.fixture
+def seeded_rng():
+    with torch.random.fork_rng():
+        torch.manual_seed(0)
+        yield
+
+
+@pytest.mark.usefixtures("seeded_rng")
+def test_quantize_stochastic_keeps_values_on_the_grid(
+    operations: MathOperations,
+) -> None:
+    a = (torch.arange(-8, 8) * 0.25).repeat(10_000)
+    assert torch.equal(operations.quantize_stochastic(a), a)
+
+
+@pytest.mark.usefixtures("seeded_rng")
+@pytest.mark.parametrize("lower", [-2.0, -0.25, 0.0, 1.5])
+@pytest.mark.parametrize("fraction", [0.25, 0.5, 0.75])
+def test_quantize_stochastic_rounds_up_with_probability_of_the_fraction(
+    operations: MathOperations, lower: float, fraction: float
+) -> None:
+    a = torch.full((100_000,), lower + fraction * 0.25)
+    actual = operations.quantize_stochastic(a)
+    assert actual.unique().tolist() == [lower, lower + 0.25]
+    share_rounded_up = (actual > lower).float().mean().item()
+    assert share_rounded_up == pytest.approx(fraction, abs=0.01)
+
+
+@pytest.mark.usefixtures("seeded_rng")
+@pytest.mark.parametrize(
+    "value, expected",
+    [(-5.0, -2.0), (-2.1, -2.0), (1.8, 1.75), (2.0, 1.75), (5.0, 1.75)],
+)
+def test_quantize_stochastic_saturates(
+    operations: MathOperations, value: float, expected: float
+) -> None:
+    actual = operations.quantize_stochastic(torch.full((1_000,), value))
+    assert torch.equal(actual, torch.full((1_000,), expected))
+
+
+@pytest.mark.usefixtures("seeded_rng")
+def test_quantize_stochastic_draws_anew_for_every_call(
+    operations: MathOperations,
+) -> None:
+    a = torch.full((1_000,), 0.125)
+    first = operations.quantize_stochastic(a)
+    second = operations.quantize_stochastic(a)
+    assert not torch.equal(first, second)
+
+
+@pytest.mark.usefixtures("seeded_rng")
+def test_quantize_stochastic_is_reproducible_with_a_seed(
+    operations: MathOperations,
+) -> None:
+    a = torch.full((1_000,), 0.125)
+    torch.manual_seed(1)
+    first = operations.quantize_stochastic(a)
+    torch.manual_seed(1)
+    second = operations.quantize_stochastic(a)
+    assert torch.equal(first, second)
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_quantize_stochastic_keeps_the_dtype(
+    operations: MathOperations, dtype: torch.dtype
+) -> None:
+    a = torch.tensor([-0.3, 0.1, 1.2], dtype=dtype)
+    assert operations.quantize_stochastic(a).dtype == dtype
+
+
+def test_quantize_stochastic_passes_the_gradient_inside_the_range(
+    operations: MathOperations,
+) -> None:
+    a = torch.tensor([-3.0, -1.1, 0.1, 1.6, 3.0], requires_grad=True)
+    operations.quantize_stochastic(a).sum().backward()
+    assert a.grad is not None
+    assert a.grad.tolist() == [0.0, 1.0, 1.0, 1.0, 0.0]

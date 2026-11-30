@@ -76,3 +76,32 @@ class FloorToFixedPoint(torch.autograd.Function):
     @staticmethod
     def backward(ctx: Any, *grad_outputs: Any) -> Any:
         return *grad_outputs, None
+
+
+class StochasticRoundToFixedPoint(torch.autograd.Function):
+    """Rounds up with a probability equal to the distance to the lower step."""
+
+    @staticmethod
+    def forward(ctx: Any, *args: Any, **kwargs: Any) -> torch.Tensor:
+        if len(args) != 2:
+            raise TypeError(
+                "apply() takes exactly two arguments "
+                "(x: torch.Tensor, config: FxpArithmetic)"
+            )
+        x: torch.Tensor = args[0]
+        config: FxpArithmetic = args[1]
+
+        below = x < config.minimum_as_rational
+        above = x > config.maximum_as_rational
+        if torch.any(below | above):
+            raise ValueError("Cannot quantize tensor. Values out of bounds.")
+
+        steps = x / config.config.minimum_step_as_rational
+        lower = steps.floor()
+        fxp_ints = lower + (torch.rand_like(steps) < steps - lower)
+
+        return fxp_ints * config.config.minimum_step_as_rational
+
+    @staticmethod
+    def backward(ctx: Any, *grad_outputs: Any) -> Any:
+        return *grad_outputs, None
