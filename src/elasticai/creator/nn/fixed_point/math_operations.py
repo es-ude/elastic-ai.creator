@@ -10,6 +10,7 @@ from elasticai.creator.nn.fixed_point.fxp_round_cut import (
     CutToFixedPoint,
     FloorToFixedPoint,
     RoundToFixedPoint,
+    StochasticRoundToFixedPoint,
 )
 
 
@@ -36,6 +37,9 @@ class MathOperations(LinearOps, Conv1dOps, LSTMOps):
     def _round(self, a: torch.Tensor) -> torch.Tensor:
         return cast(torch.Tensor, RoundToFixedPoint.apply(a, self.config))
 
+    def _stochastic_round(self, a: torch.Tensor) -> torch.Tensor:
+        return cast(torch.Tensor, StochasticRoundToFixedPoint.apply(a, self.config))
+
     def round(self, a: torch.Tensor) -> torch.Tensor:
         return self._round(self._clamp(a))
 
@@ -53,6 +57,9 @@ class MathOperations(LinearOps, Conv1dOps, LSTMOps):
 
     def quantize_truncate(self, a: torch.Tensor) -> torch.Tensor:
         return self._floor(self._clamp(a))
+
+    def quantize_stochastic(self, a: torch.Tensor) -> torch.Tensor:
+        return self._stochastic_round(self._clamp(a))
 
     def twos_scaling(self, a: torch.Tensor) -> torch.Tensor:
         return torch.pow(2, a)
