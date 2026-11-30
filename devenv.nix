@@ -90,11 +90,13 @@ in {
 
   tasks = {
     "check:slow-tests" = {
-      exec = "${uv_run} --all-packages python -m pytest -m '(simulation or slow or ghdl) and not (hardware)' -n auto --dist loadgroup --codesign-first";
+      showOutput = true;
+      exec = "${uv_run} --all-packages python -m pytest -m '(simulation or slow or ghdl) and not (hardware)' -n logical --dist loadgroup --codesign-first --durations=25";
       before = ["check:tests"];
     };
 
     "check:fast-tests" = {
+      showOutput = true;
       exec = ''
         ${uv_run} --all-packages coverage run
         ${uv_run} coverage xml
