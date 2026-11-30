@@ -19,7 +19,12 @@ class Sequential(DesignCreatorModule, torch.nn.Sequential):
         return _SequentialDesign(sub_designs=sub_designs, name=name)
 
     def create_design(self, name: str) -> _SequentialDesign:
-        registry = _Registry()
+        return self._create_design_with_counters(name, name_counters={})
+
+    def _create_design_with_counters(
+        self, name: str, name_counters: dict[str, int]
+    ) -> _SequentialDesign:
+        registry = _Registry(name_counters)
         submodules: list[DesignCreatorModule] = [
             cast(DesignCreatorModule, m) for m in self.children()
         ]
@@ -30,9 +35,9 @@ class Sequential(DesignCreatorModule, torch.nn.Sequential):
 
 
 class _Registry:
-    def __init__(self) -> None:
+    def __init__(self, name_counters: dict[str, int]) -> None:
         self._nodes: dict[str, DesignCreatorModule] = {}
-        self._name_counters: dict[str, int] = {}
+        self._name_counters = name_counters
 
     def _make_name_unique(self, name: str) -> str:
         return f"{name}_{self._get_counter_for_name(name)}"
@@ -53,4 +58,7 @@ class _Registry:
 
     def build_designs(self) -> Iterator[Design]:
         for name, module in self._nodes.items():
-            yield module.create_design(name)
+            if isinstance(module, Sequential):
+                yield module._create_design_with_counters(name, self._name_counters)
+            else:
+                yield module.create_design(name)
