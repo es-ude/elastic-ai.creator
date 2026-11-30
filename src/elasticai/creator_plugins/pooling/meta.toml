@@ -1,0 +1,8 @@
+[[plugins]]
+name = "pooling"
+version = "0.1"
+api_version = "0.1"
+target_runtime = "verilog"
+target_platform = "FPGA"
+generated = ["avgpooling1d", "maxpooling1d", "flatten1d", "argmax"]
+static_files = []

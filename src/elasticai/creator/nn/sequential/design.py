@@ -250,21 +250,23 @@ class Sequential(Design):
         destination.create_subpath(self.name).as_file(".vhd").write(network_template)
 
     def _save_verilog_top(self, destination: Path) -> None:
-        """Writes a top-level module with the interface of LINEAR_ARRAY."""
+        """Writes a top-level module with the ports of LINEAR_ARRAY.
+
+        DATA_IN and DATA_OUT have their own parameter for the bitwidth, as they
+        can differ, e.g. if DATA_OUT is the index of ArgMax.
+        """
         layers = list(self._layers_with_feature_num())
         if not layers:
             raise NotImplementedError(
-                "The Verilog top-level needs a linear or convolution layer for its sizes"
-            )
-        if self._x_width != self._y_width:
-            raise NotImplementedError(
-                "The Verilog top-level needs the same bitwidth for input and output"
+                "The Verilog top-level needs a linear, convolution or pooling layer "
+                "for its sizes"
             )
         template = InProjectTemplate(
             package=module_to_package(self.__module__),
             file_name="network.tpl.v",
             parameters=dict(
-                bitwidth=str(self._x_width),
+                bitwidth_in=str(self._x_width),
+                bitwidth_out=str(self._y_width),
                 size_input=str(getattr(layers[0], "in_feature_num")),
                 size_output=str(getattr(layers[-1], "out_feature_num")),
                 layer_name=self.name,
