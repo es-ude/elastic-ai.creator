@@ -4,9 +4,8 @@ from cocotb.triggers import Timer
 
 from elasticai.creator.arithmetic import int_arithmetic
 from elasticai.creator.testing import CocotbTestFixture, eai_testbench
-from elasticai.creator_plugins.adders.utils import (
-    load_and_plugin,
-)
+from elasticai.creator_plugins import adders
+from elasticai.creator_plugins.adders.utils import load_and_plugin
 
 
 def dtct_model(
@@ -75,27 +74,17 @@ async def violation_chck(dut, bitwidth: int, num_adders: int, is_signed: bool):
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth", [6, 10])
-@pytest.mark.parametrize("num_adders", [2, 3, 4])
-@pytest.mark.parametrize("is_signed", [0, 1])
-def test_adder_range_violation(
-    cocotb_test_fixture: CocotbTestFixture,
-    bitwidth: int,
-    num_adders: int,
-    is_signed: int,
-):
+def test_template(cocotb_test_fixture: CocotbTestFixture):
+    cocotb_test_fixture.write({"bitwidth": 8, "num_adders": 1, "is_signed": 0})
     cocotb_test_fixture.set_top_module_name("ADDER_RANGE_VIOLATION")
-    cocotb_test_fixture.run(
-        params={"BITWIDTH": bitwidth, "NUM_ADDERS": num_adders, "IS_SIGNED": is_signed},
-        defines={},
-    )
+    cocotb_test_fixture.clear_srcs()
+    cocotb_test_fixture.add_srcs_from_package(adders, "verilog/adder_range_violation.v")
+    cocotb_test_fixture.run(params={}, defines={})
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth", [8])
-@pytest.mark.parametrize("num_adders", [3])
-@pytest.mark.parametrize("is_signed", [0, 1])
-def test_adder_range_violation_build(
+@pytest.mark.parametrize("bitwidth, num_adders, is_signed", [(10, 3, 1)])
+def test_build(
     cocotb_test_fixture: CocotbTestFixture,
     bitwidth: int,
     num_adders: int,

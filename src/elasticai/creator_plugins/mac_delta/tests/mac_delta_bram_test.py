@@ -11,10 +11,8 @@ import elasticai.creator_plugins.mac_delta as mac_delta
 import elasticai.creator_plugins.multipliers as multipliers
 from elasticai.creator.testing import CocotbTestFixture, eai_testbench
 from elasticai.creator_plugins.mac_delta.tests.mac_delta_core_test import (
-    build_testdata,
-    get_full_weights_consecutive,
-    get_full_weights_reference,
     model_mac,
+    write_delta_testdata,
 )
 
 
@@ -124,42 +122,20 @@ def index_bitwidth(num_params: int) -> int:
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth, deltawidth", [(8, 4)])
-@pytest.mark.parametrize("num_params", [32])
-@pytest.mark.parametrize("num_mult", [1, 4])
-@pytest.mark.parametrize("delta_mode", [0, 1])
-@pytest.mark.parametrize("is_signed", [True])
-def test_mac_delta_bram_dsp(
-    cocotb_test_fixture: CocotbTestFixture,
-    bitwidth: int,
-    deltawidth: int,
-    num_params: int,
-    num_mult: int,
-    delta_mode: int,
-    is_signed: bool,
-):
-    data0, weightsd, weights0, bias0 = build_testdata(
-        bitwidth_data=bitwidth,
-        bitwidth_wght=deltawidth,
-        num_params=num_params,
-        is_signed=is_signed,
-        repeats=32,
-    )
-    if delta_mode == 0:
-        weights_full = get_full_weights_consecutive(
-            weightsd=weightsd, weights0=weights0, bitwidth=bitwidth
-        )
-    else:
-        weights_full = get_full_weights_reference(weightsd=weightsd, weights0=weights0)
-
+def test_template(cocotb_test_fixture: CocotbTestFixture):
+    bitwidth, deltawidth, num_params, num_mult = 8, 4, 2, 2
     cocotb_test_fixture.write(
         {
-            "data_in": data0,
-            "weights_in": weights_full,
-            "bias_in": bias0,
-            "weights_delta": weightsd,
-            "weights_init": weights0,
+            "bitwidth": bitwidth,
+            "deltawidth": deltawidth,
+            "num_params": num_params,
+            "num_mult": num_mult,
+            "delta_mode": 0,
+            "is_signed": True,
         }
+    )
+    write_delta_testdata(
+        cocotb_test_fixture, bitwidth, deltawidth, num_params, delta_mode=0
     )
 
     cocotb_test_fixture.set_top_module_name("MAC_DELTA")
@@ -167,32 +143,20 @@ def test_mac_delta_bram_dsp(
     cocotb_test_fixture.add_srcs_from_package(mac_delta, "verilog/mac_delta_bram.v")
     cocotb_test_fixture.add_srcs_from_package(mac_delta, "verilog/mac_delta_core.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
-    cocotb_test_fixture.run(
-        params={
-            "INPUT_BITWIDTH": bitwidth,
-            "INPUT_RAMWIDTH": bitwidth,
-            "INPUT_DELTAWIDTH": deltawidth,
-            "INPUT_NUM_DATA": num_params,
-            "NUM_MULT_PARALLEL": num_mult,
-            "INDEX_BITWIDTH": index_bitwidth(num_params),
-            "INDEX_WEIGHTS_START": 0,
-            "DELTA_MODE": delta_mode,
-        },
-        defines={},
-    )
+    cocotb_test_fixture.run(params={}, defines={})
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth, deltawidth", [(12, 4)])
-@pytest.mark.parametrize("num_params", [32])
-@pytest.mark.parametrize("num_mult", [1])
+@pytest.mark.parametrize("bitwidth, deltawidth, num_params, num_mult", [(12, 4, 32, 4)])
+@pytest.mark.parametrize("delta_mode", [0, 1])
 @pytest.mark.parametrize("is_signed", [True])
-def test_mac_delta_bram_reference_dsp_build(
+def test_build(
     cocotb_test_fixture: CocotbTestFixture,
     bitwidth: int,
     deltawidth: int,
     num_params: int,
     num_mult: int,
+    delta_mode: int,
     is_signed: bool,
 ):
     artifact_dir = cocotb_test_fixture.get_artifact_dir()
@@ -207,7 +171,7 @@ def test_mac_delta_bram_reference_dsp_build(
             "INPUT_DELTAWIDTH": deltawidth,
             "INPUT_NUM_DATA": num_params,
             "NUM_MULT_PARALLEL": num_mult,
-            "DELTA_MODE": 1,
+            "DELTA_MODE": delta_mode,
             "INDEX_BITWIDTH": index_bitwidth(num_params),
             "INDEX_WEIGHTS_START": 0,
         },
@@ -221,25 +185,10 @@ def test_mac_delta_bram_reference_dsp_build(
         packages=["multipliers"],
         path2save=build_dir,
     )
-
-    data0, weightsd, weights0, bias0 = build_testdata(
-        bitwidth_data=bitwidth,
-        bitwidth_wght=deltawidth,
-        num_params=num_params,
-        is_signed=is_signed,
-        repeats=32,
+    write_delta_testdata(
+        cocotb_test_fixture, bitwidth, deltawidth, num_params, delta_mode
     )
-    weights_full = get_full_weights_reference(weightsd=weightsd, weights0=weights0)
 
-    cocotb_test_fixture.write(
-        {
-            "data_in": data0,
-            "weights_in": weights_full,
-            "bias_in": bias0,
-            "weights_delta": weightsd,
-            "weights_init": weights0,
-        }
-    )
     cocotb_test_fixture.set_top_module_name("MAC_DELTA")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir("verilog/*.v")

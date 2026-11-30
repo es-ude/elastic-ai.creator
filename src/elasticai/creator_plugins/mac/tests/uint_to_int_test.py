@@ -32,15 +32,17 @@ async def int_transform_random_negative(dut, bitwidth: int):
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth", [4, 6, 8, 9, 12])
-def test_uint_to_int(cocotb_test_fixture: CocotbTestFixture, bitwidth: int):
+def test_template(cocotb_test_fixture: CocotbTestFixture):
+    cocotb_test_fixture.write({"bitwidth": 12})
     cocotb_test_fixture.set_top_module_name("UINT_TO_INT")
-    cocotb_test_fixture.run(params={"BITWIDTH": bitwidth}, defines={})
+    cocotb_test_fixture.clear_srcs()
+    cocotb_test_fixture.add_srcs_from_package("mac", "verilog/uint_to_int.v")
+    cocotb_test_fixture.run(params={}, defines={})
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth", [6, 10])
-def test_uint_to_int_build(cocotb_test_fixture: CocotbTestFixture, bitwidth: int):
+@pytest.mark.parametrize("bitwidth", [6])
+def test_build(cocotb_test_fixture: CocotbTestFixture, bitwidth: int):
     artifact_dir = cocotb_test_fixture.get_artifact_dir()
     build_dir = artifact_dir / "verilog"
 

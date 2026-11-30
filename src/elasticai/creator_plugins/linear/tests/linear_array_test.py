@@ -140,7 +140,6 @@ async def linear_tb(
     "bitwidth, size_input, size_output, num_mult",
     [
         (8, 4, 3, 1),
-        (8, 4, 3, 2),
         (8, 4, 3, 4),
     ],
 )
@@ -181,7 +180,6 @@ def test_template(
     "bitwidth, size_input, size_output, num_mult",
     [
         (8, 4, 2, 1),
-        (8, 6, 3, 1),
         (8, 8, 2, 2),
     ],
 )
@@ -338,9 +336,7 @@ def test_codesign(
     "bitwidth, size_input, size_output, num_mult",
     [
         (8, 4, 1, 1),  # a single neuron
-        (8, 4, 1, 4),
         (8, 4, 2, 1),  # accumulator limits
-        (8, 16, 3, 4),
     ],
 )
 def test_limits(

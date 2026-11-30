@@ -3,6 +3,7 @@ import pytest
 from cocotb.triggers import Timer
 
 from elasticai.creator.testing import CocotbTestFixture, eai_testbench
+from elasticai.creator_plugins import adders
 
 
 def adder_model(a: int, b: int, cin: int) -> tuple[int, int]:
@@ -24,7 +25,9 @@ async def adder_truthtable(dut):
 
 
 @pytest.mark.simulation
-def test_adder_full(cocotb_test_fixture: CocotbTestFixture):
+def test_template(cocotb_test_fixture: CocotbTestFixture):
     cocotb_test_fixture.set_top_module_name("ADDER_FULL")
-    cocotb_test_fixture.add_srcs_from_package("adders", "verilog/adder_half.v")
+    cocotb_test_fixture.clear_srcs()
+    cocotb_test_fixture.add_srcs_from_package(adders, "verilog/adder_full.v")
+    cocotb_test_fixture.add_srcs_from_package(adders, "verilog/adder_half.v")
     cocotb_test_fixture.run(params={}, defines={})
