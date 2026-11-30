@@ -1,6 +1,7 @@
 import os
 from pathlib import Path as _PyPath
 
+from .resource_utils import find_project_root
 from .savable import File, Path
 from .template import Template, TemplateExpander
 
@@ -26,7 +27,9 @@ class OnDiskFile(File):
 
 
 class OnDiskPath(Path):
-    def __init__(self, name: str, parent: str = ".") -> None:
+    def __init__(self, name: str, parent: str | None = None) -> None:
+        if parent is None:
+            parent = find_project_root().as_posix()
         self._full_path = f"{parent}/{name}"
 
     def create_subpath(self, name: str) -> "OnDiskPath":

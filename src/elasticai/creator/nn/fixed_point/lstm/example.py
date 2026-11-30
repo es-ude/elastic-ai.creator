@@ -1,10 +1,11 @@
+from elasticai.creator.file_generation import find_project_root
 from elasticai.creator.file_generation.on_disk_path import OnDiskPath
 from elasticai.creator.nn.fixed_point import Linear
 from elasticai.creator.nn.fixed_point.lstm.layer import (
     FixedPointLSTMWithHardActivations,
     LSTMNetwork,
 )
-from elasticai.creator.vhdl.system_integrations.firmware_env5 import FirmwareENv5
+from elasticai.creator.vhdl.system_integrations.firmware_env5 import LSTMFirmwareENv5
 
 if __name__ == "__main__":
     hidden_size = 20
@@ -28,11 +29,12 @@ if __name__ == "__main__":
             ),
         ]
     )
-    destination = OnDiskPath("build")
-    design = model.create_design("network")
+    destination = OnDiskPath("build", parent=find_project_root().as_posix())
+    design = model.create_design("lstm_network")
+    design.save_to(destination.create_subpath("lstm_network"))
 
-    firmware = FirmwareENv5("network")
-    firmware.save_to(destination)
-
-    testbench = model.create_testbench("network_tb", design)
+    testbench = model.create_testbench("lstm_network_tb", design)
     testbench.save_to(destination)
+
+    firmware = LSTMFirmwareENv5(design)
+    firmware.save_to(destination)

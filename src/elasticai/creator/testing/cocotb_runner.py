@@ -30,7 +30,8 @@ def run_cocotb_sim_for_src_dir(
     :param params:              Dictionary of parameters to pass to the module [key: value, ...] - value will be ignored
     :param timescale:           Tuple with Timescale value for simulation (step, accuracy)
     :param en_debug_mode:       Enable debug mode
-    :param waveform_save_dst:   Path to the destination folder for saving waveform file
+    :param waveform_save_dst:   Path to the destination folder for saving waveform file,
+                                relative paths start at the project root
     :return:                    Path to folder which includes waveform file [Default: simulation output folder]
     """
     _path2src = Path(path2src)
@@ -73,7 +74,8 @@ def run_cocotb_sim(
     :param params:              Dictionary of parameters to pass to the module [key: value, ...] - verilog parameters or vhdl generics
     :param timescale:           Tuple with Timescale value for simulation (step, accuracy)
     :param en_debug_mode:       Enable debug mode
-    :param waveform_save_dst:   Path to the destination folder for saving waveform file
+    :param waveform_save_dst:   Path to the destination folder for saving waveform file,
+                                relative paths start at the project root
     :return:                    Path to folder which includes waveform file [Default: simulation output folder]
     """
 
@@ -113,7 +115,7 @@ def run_cocotb_sim(
     build_waveform_dir = (
         build_sim_dir.absolute()
         if waveform_save_dst == ""
-        else Path(waveform_save_dst).absolute()
+        else find_project_root() / waveform_save_dst
     )
     build_waveform_dir.mkdir(exist_ok=True, parents=True)
     if language == "verilog":
