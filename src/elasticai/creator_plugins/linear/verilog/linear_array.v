@@ -3,11 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     18.09.2026, 15:47:03
-// Last Change:     29.11.2026, 15:58:12
+// Last Change:     30.11.2026, 11:06:51
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Template of an array-based linear / fully connected layer (only inference)
 // Target Devices:  FPGA
-// Tool Versions:   1v1
+// Tool Versions:   1v2
 // Processing:      The rising edge of DO_CALC starts a run. DATA_VALID is low while EN is low. EN low
 //                  during a run aborts it, DATA_VALID stays low until the next complete run.
 // Dependencies:    MAC (array) operator, multipliers (DSP, LUT)
@@ -56,7 +56,7 @@ module LINEAR_ARRAY#(
     // --- Internal signals
     wire [BITWIDTH-1:0] mac_dout;
     wire mac_done, mac_busy, calc_trigger_ops, calc_init, clear_ops;
-    reg calc_delay, calc_start, calc_start_dly, sample_mac;
+    reg calc_delay, calc_start, calc_start_dly, sample_mac, start_dropped;
     reg [$clog2(STOP_NEURON_CNT):0] cnt_ite;
     reg [$clog2(SIZE_OUTPUT):0] cnt_idx;
     wire [SIZE_OUTPUT * BITWIDTH-1:0] data_out_next;
@@ -64,7 +64,7 @@ module LINEAR_ARRAY#(
     assign clear_ops = ~(|cnt_ite || !mac_busy);
     assign calc_trigger_ops = EN && calc_start;
     assign calc_init = calc_start || calc_start_dly;
-    assign DATA_VALID = mac_done && cnt_idx != SIZE_OUTPUT;
+    assign DATA_VALID = mac_done && !start_dropped && cnt_idx != SIZE_OUTPUT;
     assign MOD_RDY = !mac_busy && cnt_idx != SIZE_OUTPUT;
 
     // --- Shifting the new result into the output (a single neuron has nothing to shift)
@@ -106,12 +106,14 @@ module LINEAR_ARRAY#(
             calc_start <= 1'd0;
             calc_start_dly <= 1'd0;
             sample_mac <= 1'd0;
+            start_dropped <= 1'd0;
             cnt_ite <= 'd0;
             cnt_idx <= 'd0;
             DATA_OUT <= 'd0;
         end else begin
             calc_delay <= (EN) ? DO_CALC : calc_delay;
-            calc_start <= (EN) ? (DO_CALC && !calc_delay && !mac_busy) : calc_start;
+            calc_start <= EN && DO_CALC && !calc_delay && MOD_RDY;
+            start_dropped <= (calc_start && !EN) || (start_dropped && !calc_trigger_ops);
             calc_start_dly <= calc_start;
             DATA_OUT <= (sample_mac) ? data_out_next : DATA_OUT;
             sample_mac <= mac_busy && (cnt_ite == STOP_NEURON_CNT);

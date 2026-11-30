@@ -57,7 +57,7 @@ All inputs are sampled at the rising edge of `CLK_SYS`.
 
 ## Handshake
 
-* Raise `DO_CALC` only while `MOD_RDY` is high. Edges during a run are ignored.
+* Raise `DO_CALC` only while `MOD_RDY` is high. Edges while `MOD_RDY` is low are ignored.
 * `DO_CALC` has to be low at one rising clock edge with `EN` high before the next rising edge of
   `DO_CALC` can be detected. This also holds after the reset.
 * After the reset `DATA_VALID` is high while `EN` is high, although nothing was calculated yet
@@ -93,7 +93,8 @@ All examples use `SIZE_INPUT=4`, `SIZE_OUTPUT=2` and `NUM_MULT=2`. Cycle 0 is th
 
 * `DATA_VALID` is low while `EN` is low.
 * `EN` low during a run aborts it. `DATA_VALID` stays low until the next complete run, and `DATA_OUT`
-  must not be used (the pipelined variants keep the last complete result).
+  must not be used (the pipelined variants keep the last complete result). This also holds if `EN`
+  is low in the cycle after the edge of `DO_CALC`: the run does not start, also not later.
 * `MOD_RDY` does not depend on `EN`.
 * The edge detection of `DO_CALC` is frozen while `EN` is low. A `DO_CALC` which rises while `EN` is low
   and stays high starts the run when `EN` is high again.
