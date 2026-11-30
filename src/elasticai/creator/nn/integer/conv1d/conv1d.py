@@ -69,12 +69,12 @@ class Conv1d(DesignCreatorModule, nn.Conv1d):
                 saved by `int_forward`. `None` disables saving.
             device: Device of the quantization parameters.
         """
-        # BUG: The fourth positional parameter of nn.Conv1d is `stride`, not
-        #   `padding`. `padding` therefore ends up in `self.stride`, and
-        #   `self.padding` is always 0, so the layer never pads.
-        #   Possible solution: pass `padding=padding` as keyword argument and
-        #   check forward, int_forward and the design with padding.
-        super().__init__(in_channels, out_channels, kernel_size, padding)
+        super().__init__(
+            in_channels=in_channels,
+            out_channels=out_channels,
+            kernel_size=kernel_size,
+            padding=padding,
+        )
         self.seq_len = seq_len
 
         self.name = name
