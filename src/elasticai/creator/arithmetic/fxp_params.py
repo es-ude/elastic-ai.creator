@@ -53,6 +53,27 @@ _T = TypeVar("_T", bound=ConvertableToFixedPointValues)
 
 @dataclass(frozen=True)
 class FxpParams:
+    """Parameters of a fixed-point number format.
+
+    A fixed-point number can be written in two ways:
+
+    * *integer*: the raw integer that is stored in the ``total_bits`` bits,
+      e.g. the content of a hardware register. It is *not* the part in front of
+      the binary point.
+    * *rational*: the value that this raw integer stands for, which is
+      ``integer * 2 ** -frac_bits``.
+
+    Members with ``integer`` or ``rational`` in their name use the respective
+    way.
+
+    Example for ``total_bits=8``, ``frac_bits=4`` and ``signed=True``: the
+    integer 8 stands for the rational 0.5. Integers range from -128 to 127 and
+    rationals from -8.0 to 7.9375. So ``integer_out_of_bounds(8)`` is
+    ``False``, while ``rational_out_of_bounds(8)`` is ``True``.
+
+    With ``frac_bits=0`` both ways have the same numerical value.
+    """
+
     total_bits: int
     frac_bits: int
     signed: bool = True
@@ -96,6 +117,11 @@ class FxpParams:
     def integer_out_overflow(self, number: int) -> bool: ...
 
     def integer_out_overflow(self, number: int | _T) -> bool | _T:
+        """Check whether a raw integer is above ``maximum_as_integer``.
+
+        ``number`` is the stored integer, not the value it stands for, see the
+        class docstring. Tensors are checked element-wise.
+        """
         return number > self.maximum_as_integer
 
     @overload
@@ -105,6 +131,11 @@ class FxpParams:
     def integer_out_underflow(self, number: int) -> bool: ...
 
     def integer_out_underflow(self, number: int | _T) -> bool | _T:
+        """Check whether a raw integer is below ``minimum_as_integer``.
+
+        ``number`` is the stored integer, not the value it stands for, see the
+        class docstring. Tensors are checked element-wise.
+        """
         return number < self.minimum_as_integer
 
     @overload
@@ -114,10 +145,13 @@ class FxpParams:
     def integer_out_of_bounds(self, number: int) -> bool: ...
 
     def integer_out_of_bounds(self, number: int | _T) -> bool | _T:
-        if isinstance(number, ConvertableToFixedPointValues):
-            return self._check_integer_out_of_bounds(number)
-        else:
-            return self._check_integer_out_of_bounds(number)
+        """Check whether a raw integer does not fit into ``total_bits`` bits.
+
+        ``number`` is the stored integer, not the value it stands for, see the
+        class docstring. To check a value, use ``rational_out_of_bounds``.
+        Tensors are checked element-wise.
+        """
+        return self._check_integer_out_of_bounds(number)
 
     def _check_integer_out_of_bounds(self, number) -> bool | _T:
         return self.integer_out_underflow(number) | self.integer_out_overflow(number)
@@ -129,6 +163,10 @@ class FxpParams:
     def rational_out_overflow(self, number: float) -> bool: ...
 
     def rational_out_overflow(self, number: float | _T) -> bool | _T:
+        """Check whether a value is above ``maximum_as_rational``.
+
+        Tensors are checked element-wise.
+        """
         return number > self.maximum_as_rational
 
     @overload
@@ -138,6 +176,10 @@ class FxpParams:
     def rational_out_underflow(self, number: float) -> bool: ...
 
     def rational_out_underflow(self, number: float | _T) -> bool | _T:
+        """Check whether a value is below ``minimum_as_rational``.
+
+        Tensors are checked element-wise.
+        """
         return number < self.minimum_as_rational
 
     @overload
@@ -147,4 +189,9 @@ class FxpParams:
     def rational_out_of_bounds(self, number: float) -> bool: ...
 
     def rational_out_of_bounds(self, number) -> bool | _T:
+        """Check whether a value lies outside the range of this format.
+
+        ``number`` is the represented value itself, not the stored integer, see
+        the class docstring. Tensors are checked element-wise.
+        """
         return self.rational_out_underflow(number) | self.rational_out_overflow(number)
