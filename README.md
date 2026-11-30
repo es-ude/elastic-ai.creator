@@ -77,10 +77,6 @@ Please check the [known limitations](src/elasticai/creator/README.md#known-limit
 before you use the generated hardware.
 
 ## More examples and documentation
-* [Minimal example with middleware](examples/minimal_example_FPGA_with_MiddlewareV2.py):
-  translates a network to VHDL and generates a skeleton for the Elastic Node V5.
-  You can use it to interface with your model on the FPGA via a C stub, see
-  [elastic-ai.runtime.enV5](https://github.com/es-ude/elastic-ai.runtime.enV5).
 * [MNIST example](examples/mnist.py)
 * [Plugin system](docs/plugin-system.md) and [available plugins](docs/plugins/index.md)
 * [Linear layers in Verilog](docs/plugins/linear.md): interfaces, signals and waveforms of
