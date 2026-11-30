@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from typing import Optional, Protocol
 
 import torch
@@ -47,11 +48,17 @@ class LSTM(torch.nn.Module):
 
         inputs = torch.unbind(x, dim=0)
 
+        cached_params = (
+            self.cell.cached_params()
+            if isinstance(self.cell, LSTMCell)
+            else nullcontext()
+        )
         outputs = []
-        for i in range(len(inputs)):
-            hidden_state, cell_state = self.cell(inputs[i], state)
-            state = (hidden_state, cell_state)
-            outputs.append(hidden_state)
+        with cached_params:
+            for i in range(len(inputs)):
+                hidden_state, cell_state = self.cell(inputs[i], state)
+                state = (hidden_state, cell_state)
+                outputs.append(hidden_state)
 
         if state is None:
             raise RuntimeError("Number of samples must be larger than 0.")

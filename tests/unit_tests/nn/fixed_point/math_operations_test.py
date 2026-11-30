@@ -80,7 +80,7 @@ def test_quantize_stochastic_keeps_values_on_the_grid(
     operations: MathOperations,
 ) -> None:
     a = (torch.arange(-8, 8) * 0.25).repeat(10_000)
-    assert torch.equal(operations.quantize_stochastic(a), a)
+    assert torch.equal(operations.quantize(a, strength=1.0), a)
 
 
 @pytest.mark.usefixtures("seeded_rng")
@@ -90,7 +90,7 @@ def test_quantize_stochastic_rounds_up_with_probability_of_the_fraction(
     operations: MathOperations, lower: float, fraction: float
 ) -> None:
     a = torch.full((100_000,), lower + fraction * 0.25)
-    actual = operations.quantize_stochastic(a)
+    actual = operations.quantize(a, strength=1.0)
     assert actual.unique().tolist() == [lower, lower + 0.25]
     share_rounded_up = (actual > lower).float().mean().item()
     assert share_rounded_up == pytest.approx(fraction, abs=0.01)
@@ -104,7 +104,7 @@ def test_quantize_stochastic_rounds_up_with_probability_of_the_fraction(
 def test_quantize_stochastic_saturates(
     operations: MathOperations, value: float, expected: float
 ) -> None:
-    actual = operations.quantize_stochastic(torch.full((1_000,), value))
+    actual = operations.quantize(torch.full((1_000,), value), strength=1.0)
     assert torch.equal(actual, torch.full((1_000,), expected))
 
 
@@ -113,8 +113,8 @@ def test_quantize_stochastic_draws_anew_for_every_call(
     operations: MathOperations,
 ) -> None:
     a = torch.full((1_000,), 0.125)
-    first = operations.quantize_stochastic(a)
-    second = operations.quantize_stochastic(a)
+    first = operations.quantize(a, strength=1.0)
+    second = operations.quantize(a, strength=1.0)
     assert not torch.equal(first, second)
 
 
@@ -124,9 +124,9 @@ def test_quantize_stochastic_is_reproducible_with_a_seed(
 ) -> None:
     a = torch.full((1_000,), 0.125)
     torch.manual_seed(1)
-    first = operations.quantize_stochastic(a)
+    first = operations.quantize(a, strength=1.0)
     torch.manual_seed(1)
-    second = operations.quantize_stochastic(a)
+    second = operations.quantize(a, strength=1.0)
     assert torch.equal(first, second)
 
 
@@ -135,13 +135,13 @@ def test_quantize_stochastic_keeps_the_dtype(
     operations: MathOperations, dtype: torch.dtype
 ) -> None:
     a = torch.tensor([-0.3, 0.1, 1.2], dtype=dtype)
-    assert operations.quantize_stochastic(a).dtype == dtype
+    assert operations.quantize(a, strength=1.0).dtype == dtype
 
 
 def test_quantize_stochastic_passes_the_gradient_inside_the_range(
     operations: MathOperations,
 ) -> None:
     a = torch.tensor([-3.0, -1.1, 0.1, 1.6, 3.0], requires_grad=True)
-    operations.quantize_stochastic(a).sum().backward()
+    operations.quantize(a, strength=1.0).sum().backward()
     assert a.grad is not None
     assert a.grad.tolist() == [0.0, 1.0, 1.0, 1.0, 0.0]
