@@ -1,3 +1,4 @@
+from itertools import product
 from math import ceil
 
 import cocotb
@@ -115,62 +116,21 @@ async def mac_delta_tb(
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth, deltawidth", [(8, 6), (12, 4)])
-@pytest.mark.parametrize("num_params", [32, 128])
-@pytest.mark.parametrize("num_mult", [1, 4])
+@pytest.mark.parametrize(
+    "bitwidth, deltawidth, num_params, num_mult",
+    [
+        *(
+            (*widths, num_params, num_mult)
+            for widths, num_params, num_mult in product(
+                [(8, 6), (12, 4)], [32, 128], [1, 4]
+            )
+        ),
+        (8, 6, 5, 4),
+        (8, 6, 10, 8),
+    ],
+)
 @pytest.mark.parametrize("is_signed", [True])
 def test_mac_delta_array_consecutive_dsp(
-    cocotb_test_fixture: CocotbTestFixture,
-    bitwidth: int,
-    deltawidth: int,
-    num_params: int,
-    num_mult: int,
-    is_signed: bool,
-):
-    data0, weightsd, weights0, bias0 = build_testdata(
-        bitwidth_data=bitwidth,
-        bitwidth_wght=deltawidth,
-        num_params=num_params,
-        is_signed=is_signed,
-        repeats=32,
-    )
-    weights_full = get_full_weights_consecutive(
-        weightsd=weightsd, weights0=weights0, bitwidth=bitwidth
-    )
-
-    cocotb_test_fixture.write(
-        {
-            "data_in": data0,
-            "weights_in": weights_full,
-            "bias_in": bias0,
-            "weights_delta": weightsd,
-            "weights_init": weights0,
-        }
-    )
-
-    cocotb_test_fixture.set_top_module_name("MAC_DELTA")
-    cocotb_test_fixture.clear_srcs()
-    cocotb_test_fixture.add_srcs_from_package(mac_delta, "verilog/mac_delta_array.v")
-    cocotb_test_fixture.add_srcs_from_package(mac_delta, "verilog/mac_delta_core.v")
-    cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
-    cocotb_test_fixture.add_srcs_from_package(adders, "verilog/adder_*.v")
-    cocotb_test_fixture.run(
-        params={
-            "INPUT_BITWIDTH": bitwidth,
-            "INPUT_DELTAWIDTH": deltawidth,
-            "INPUT_NUM_DATA": num_params,
-            "NUM_MULT_PARALLEL": num_mult,
-            "DELTA_MODE": 0,
-        },
-        defines={},
-    )
-
-
-@pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth, deltawidth", [(8, 6)])
-@pytest.mark.parametrize("num_params, num_mult", [(5, 4), (10, 8)])
-@pytest.mark.parametrize("is_signed", [True])
-def test_zero_padding(
     cocotb_test_fixture: CocotbTestFixture,
     bitwidth: int,
     deltawidth: int,

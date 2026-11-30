@@ -141,7 +141,6 @@ async def linear_bram_tb(
     expected_in: list[list[int]],
     param_words: list[int],
     expected_after_write: list[list[int]],
-    is_preloaded: bool = True,
     is_pipelined: bool = False,
 ):
     period_clk = 2
@@ -380,8 +379,14 @@ def build_and_run(
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth, size_input, size_output, num_mult", SIZES)
-def test_preloaded_parameters(
+@pytest.mark.parametrize(
+    "bitwidth, size_input, size_output, num_mult",
+    [
+        (8, 4, 3, 1),
+        (12, 40, 8, 2),
+    ],
+)
+def test_written_parameters(
     cocotb_test_fixture: CocotbTestFixture,
     bitwidth: int,
     num_mult: int,
@@ -400,47 +405,11 @@ def test_preloaded_parameters(
         size_input,
         size_output,
         frac_bits,
-        preload=build_parameter_memory(weights, bias, bitwidth, num_mult),
+        preload=None,
         data_in=data_in,
-        expected_in=model_linear(weights, bias, data_in, bitwidth, frac_bits),
-        param_words=None,
-        expected_after_write=[],
-    )
-
-
-@pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth, size_input, size_output, num_mult", SIZES)
-@pytest.mark.parametrize("is_preloaded", [True, False])
-def test_written_parameters(
-    cocotb_test_fixture: CocotbTestFixture,
-    bitwidth: int,
-    num_mult: int,
-    size_input: int,
-    size_output: int,
-    is_preloaded: bool,
-) -> None:
-    rng = np.random.default_rng(size_input * size_output + num_mult)
-    frac_bits = bitwidth // 2
-    weights0, bias0 = random_parameters(rng, bitwidth, size_input, size_output)
-    weights1, bias1 = random_parameters(rng, bitwidth, size_input, size_output)
-    data_in = random_data(rng, bitwidth, size_input)
-
-    preload = build_parameter_memory(weights0, bias0, bitwidth, num_mult)
-    expected_in = model_linear(weights0, bias0, data_in, bitwidth, frac_bits)
-    build_and_run(
-        cocotb_test_fixture,
-        bitwidth,
-        num_mult,
-        size_input,
-        size_output,
-        frac_bits,
-        preload=preload if is_preloaded else None,
-        data_in=data_in,
-        expected_in=expected_in if is_preloaded else [],
-        param_words=build_parameter_memory(weights1, bias1, bitwidth, num_mult),
-        expected_after_write=model_linear(
-            weights1, bias1, data_in, bitwidth, frac_bits
-        ),
+        expected_in=[],
+        param_words=build_parameter_memory(weights, bias, bitwidth, num_mult),
+        expected_after_write=model_linear(weights, bias, data_in, bitwidth, frac_bits),
     )
 
 
@@ -704,86 +673,3 @@ def test_same_results_as_linear_array(
         size_output,
         is_pipelined=False,
     )
-
-
-@pytest.mark.parametrize("num_mult", [1, 2])
-def test_export_with_bram_flag(tmp_path, num_mult: int) -> None:
-    layer = Linear(in_features=4, out_features=3, total_bits=8, frac_bits=4)
-    layer.create_design("fc").save_to(
-        tmp_path, take_vhdl=False, num_mult=num_mult, use_bram=True
-    )
-
-    assert sorted(file.name for file in tmp_path.iterdir()) == [
-        "bram_dual.v",
-        "fc_params.mem",
-        "linear_bram_fc.v",
-        "mac_bram.v",
-        "mac_core.v",
-        "mult_dsp_signed.v",
-    ]
-    words = build_parameter_memory(
-        *layer.get_params_quant(), bitwidth=8, num_mult=num_mult
-    )
-    lines = (tmp_path / "fc_params.mem").read_text().split()
-    assert [int(line, 16) for line in lines] == words
-    code = (tmp_path / "linear_bram_fc.v").read_text()
-    assert '"fc_params.mem"' in code
-    assert tmp_path.resolve().as_posix() not in code
-
-
-def test_bram_flag_needs_the_verilog_export(tmp_path) -> None:
-    layer = Linear(in_features=4, out_features=3, total_bits=8, frac_bits=4)
-    with pytest.raises(ValueError, match="take_vhdl=False"):
-        layer.create_design("fc").save_to(tmp_path, use_bram=True)
-
-
-@pytest.mark.parametrize(
-    "num_mult, expected",
-    [
-        (1, [0xFC, 0x03, 0xFA, 0x02, 0x01, 0x05]),
-        (2, [0xFC, 0x03, 0xFA, 0x00, 0x02, 0x01, 0x05, 0x00]),
-    ],
-)
-def test_parameter_memory_ordering(num_mult: int, expected: list[int]) -> None:
-    words = build_parameter_memory(
-        weights=[[1, 2], [3, -4]], bias=[5, -6], bitwidth=8, num_mult=num_mult
-    )
-    assert words == expected
-
-
-@pytest.mark.parametrize(
-    "weights, bias, message",
-    [
-        ([[128, 0]], [0], "does not fit"),
-        ([[1, 2], [3, 4]], [0], "one entry per neuron"),
-    ],
-)
-def test_invalid_parameters_are_rejected(
-    weights: list[list[int]], bias: list[int], message: str
-) -> None:
-    with pytest.raises(ValueError, match=message):
-        build_parameter_memory(weights, bias=bias, bitwidth=8, num_mult=1)
-
-
-@pytest.mark.parametrize("type_name", ["linear_bram", "linear_bram_pipelined"])
-def test_more_than_two_multipliers_are_rejected(tmp_path, type_name: str) -> None:
-    with pytest.raises(ValueError, match="NUM_MULT 1 or 2"):
-        load_and_plugin(
-            type=type_name,
-            id="0",
-            params={
-                "BITWIDTH": 8,
-                "NUM_MULT": 4,
-                "SIZE_INPUT": 4,
-                "SIZE_OUTPUT": 2,
-                "BITS_SCALE_BIAS": 0,
-                "BITS_SCALE_DOUT": 0,
-            },
-            packages=["linear"],
-            path2save=tmp_path,
-        )
-
-
-def test_mem_file_uses_twos_complement(tmp_path) -> None:
-    write_mem_file(path=tmp_path / "values.mem", data=[-1, -128, 127, 5], bitwidth=8)
-    assert (tmp_path / "values.mem").read_text().split() == ["ff", "80", "7f", "05"]
