@@ -90,7 +90,7 @@ in {
 
   tasks = {
     "check:slow-tests" = {
-      exec = "${uv_run} --all-packages python -m pytest -m '(simulation or slow or ghdl) and not (hardware)' -n auto";
+      exec = "${uv_run} --all-packages python -m pytest -m '(simulation or slow or ghdl) and not (hardware)' -n auto --dist loadgroup --codesign-first";
       before = ["check:tests"];
     };
 
