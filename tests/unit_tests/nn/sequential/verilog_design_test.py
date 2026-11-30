@@ -5,7 +5,14 @@ import pytest
 
 from elasticai.creator.file_generation.on_disk_path import OnDiskPath
 from elasticai.creator.file_generation.savable import Path as SavablePath
-from elasticai.creator.nn.fixed_point import Conv1d, Linear, ReLU
+from elasticai.creator.nn.fixed_point import (
+    ArgMax,
+    Conv1d,
+    Flatten1d,
+    Linear,
+    MaxPooling1d,
+    ReLU,
+)
 from elasticai.creator.nn.sequential.design import Sequential as SequentialDesign
 from elasticai.creator.nn.sequential.layer import Sequential
 from elasticai.creator.vhdl.auto_wire_protocols.port_definitions import create_port
@@ -13,7 +20,8 @@ from elasticai.creator.vhdl.design.design import Design
 from elasticai.creator.vhdl.design.ports import Port
 
 EXPECTED_TOP_MODULE = """module net#(
-    parameter integer BITWIDTH = 8,
+    parameter integer BITWIDTH_IN = 8,
+    parameter integer BITWIDTH_OUT = 8,
     parameter integer SIZE_INPUT = 6,
     parameter integer SIZE_OUTPUT = 2
 )(
@@ -22,8 +30,8 @@ EXPECTED_TOP_MODULE = """module net#(
     input wire EN,
     input wire DO_CALC,
     output wire MOD_RDY,
-    input wire signed [SIZE_INPUT* BITWIDTH-1:0] DATA_IN,
-    output wire signed [SIZE_OUTPUT* BITWIDTH-1:0] DATA_OUT,
+    input wire signed [SIZE_INPUT* BITWIDTH_IN-1:0] DATA_IN,
+    output wire signed [SIZE_OUTPUT* BITWIDTH_OUT-1:0] DATA_OUT,
     output wire DATA_VALID
 );
     // The layers are not connected yet
@@ -36,18 +44,6 @@ class LayerWithoutVerilogExport(Design):
         return create_port(x_width=8, y_width=8)
 
     def save_to(self, destination: SavablePath) -> None:  # type: ignore
-        pass
-
-
-class LayerWithDifferentBitwidths(Design):
-    in_feature_num = 2
-    out_feature_num = 1
-
-    @property
-    def port(self) -> Port:
-        return create_port(x_width=8, y_width=4)
-
-    def save_to(self, destination: SavablePath, take_vhdl: bool = True) -> None:
         pass
 
 
@@ -132,7 +128,8 @@ class TestSequentialVerilogExport:
     def test_top_module_has_the_same_ports_as_linear_array(
         self, build_dir: Path
     ) -> None:
-        top = port_declarations((build_dir / "net.v").read_text())
+        top_code = (build_dir / "net.v").read_text()
+        top = port_declarations(re.sub(r"BITWIDTH_(IN|OUT)\b", "BITWIDTH", top_code))
         linear_array = port_declarations(
             (build_dir / "linear_0" / "linear_array_linear_0.v").read_text()
         )
@@ -154,21 +151,35 @@ class TestSequentialVerilogExport:
         assert "parameter integer SIZE_INPUT = 16," in top
         assert "parameter integer SIZE_OUTPUT = 8\n" in top
 
+    def test_sizes_are_taken_from_pooling_layers(self, tmp_path: Path) -> None:
+        model = Sequential(
+            create_conv1d(2, 3, 8),
+            MaxPooling1d(total_bits=8, in_features=6, kernel_size=2, num_channels=3),
+            Flatten1d(total_bits=8, in_features=3, num_channels=3),
+        )
+        model.create_design("net").save_to(tmp_path, take_vhdl=False)
+        top = (tmp_path / "net.v").read_text()
+        assert "parameter integer SIZE_INPUT = 16," in top
+        assert "parameter integer SIZE_OUTPUT = 9\n" in top
+
+    def test_output_has_the_bitwidth_of_the_argmax_index(self, tmp_path: Path) -> None:
+        model = Sequential(create_linear(6, 4), ArgMax(total_bits=8, in_features=4))
+        model.create_design("net").save_to(tmp_path, take_vhdl=False)
+        top = (tmp_path / "net.v").read_text()
+        assert "parameter integer BITWIDTH_IN = 8," in top
+        assert "parameter integer BITWIDTH_OUT = 2," in top
+        assert "parameter integer SIZE_INPUT = 6," in top
+        assert "parameter integer SIZE_OUTPUT = 1\n" in top
+        assert (tmp_path / "argmax_0" / "argmax_argmax_0.v").is_file()
+
     def test_fails_without_linear_layer(self, tmp_path: Path) -> None:
         design = Sequential(ReLU(total_bits=8)).create_design("net")
-        with pytest.raises(NotImplementedError, match="linear or convolution layer"):
+        with pytest.raises(NotImplementedError, match="convolution or pooling layer"):
             design.save_to(tmp_path, take_vhdl=False)
 
     def test_fails_for_layer_without_verilog_export(self, tmp_path: Path) -> None:
         design = SequentialDesign([LayerWithoutVerilogExport("dummy_0")], name="net")
         with pytest.raises(NotImplementedError, match="has no Verilog export"):
-            design.save_to(tmp_path, take_vhdl=False)
-
-    def test_fails_for_different_input_and_output_bitwidth(
-        self, tmp_path: Path
-    ) -> None:
-        design = SequentialDesign([LayerWithDifferentBitwidths("dummy_0")], name="net")
-        with pytest.raises(NotImplementedError, match="same bitwidth"):
             design.save_to(tmp_path, take_vhdl=False)
 
     def test_needs_a_pathlib_path(self, tmp_path: Path) -> None:

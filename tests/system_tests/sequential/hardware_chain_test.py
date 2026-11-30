@@ -1,6 +1,5 @@
 import re
 from collections import Counter
-from itertools import pairwise
 from pathlib import Path
 
 import cocotb
@@ -15,9 +14,14 @@ from elasticai.creator.arithmetic import FxpArithmetic, FxpParams
 from elasticai.creator.nn import Sequential
 from elasticai.creator.nn.design_creator_module import DesignCreatorModule
 from elasticai.creator.nn.fixed_point import (
+    ArgMax,
+    AvgPooling1d,
+    Conv1d,
+    Flatten1d,
     HardSigmoid,
     HardTanh,
     Linear,
+    MaxPooling1d,
     PReLU,
     ReLU,
     Sigmoid,
@@ -25,7 +29,8 @@ from elasticai.creator.nn.fixed_point import (
 from elasticai.creator.testing import CocotbTestFixture, eai_testbench
 
 BITWIDTH = 8
-NUM_SAMPLES = 6
+NUM_SAMPLES = 12
+INPUT_SHAPE = (2, 11)
 
 
 def pack(values: list[int], bitwidth: int) -> int:
@@ -57,7 +62,8 @@ async def wait_for_data_valid(dut, level: int, max_cycles: int) -> None:
 async def hardware_chain_tb(
     dut,
     data_in: list[list[int]],
-    expected: list[list[int]],
+    logits: list[list[int]],
+    expected: list[int],
     max_cycles: int,
     **_: object,
 ):
@@ -74,7 +80,7 @@ async def hardware_chain_tb(
     dut.EN.value = 1
     await ClockCycles(dut.CLK_SYS, 4)
 
-    for sample, reference in zip(data_in, expected, strict=True):
+    for sample, reference, index in zip(data_in, logits, expected, strict=True):
         dut.DATA_IN.value = pack(sample, BITWIDTH)
         dut.DO_CALC.value = 1
         await ClockCycles(dut.CLK_SYS, 2)
@@ -82,12 +88,14 @@ async def hardware_chain_tb(
 
         await wait_for_data_valid(dut, 0, max_cycles)
         await wait_for_data_valid(dut, 1, max_cycles)
-        assert unpack(dut.DATA_OUT.value, BITWIDTH) == reference, f"input: {sample}"
+        assert unpack(dut.LOGITS.value, BITWIDTH) == reference, f"input: {sample}"
+        assert dut.DATA_OUT.value.to_unsigned() == index, f"input: {sample}"
 
         for _cycle in range(max_cycles):
             await FallingEdge(dut.CLK_SYS)
             assert dut.DATA_VALID.value == 1
-        assert unpack(dut.DATA_OUT.value, BITWIDTH) == reference, f"input: {sample}"
+        assert unpack(dut.LOGITS.value, BITWIDTH) == reference, f"input: {sample}"
+        assert dut.DATA_OUT.value.to_unsigned() == index, f"input: {sample}"
 
 
 def create_activation(name: str, frac_bits: int) -> DesignCreatorModule:
@@ -105,54 +113,104 @@ def create_activation(name: str, frac_bits: int) -> DesignCreatorModule:
     raise ValueError(f"Unknown activation function {name}")
 
 
-def create_linear(
-    in_features: int,
-    out_features: int,
+def set_random_parameters(
+    layer: Linear | Conv1d,
     fxp: FxpArithmetic,
     weight_range: float,
     rng: np.random.Generator,
-) -> Linear:
-    layer = Linear(
-        in_features=in_features,
-        out_features=out_features,
-        total_bits=fxp.total_bits,
-        frac_bits=fxp.frac_bits,
-    )
+) -> None:
     limit = fxp.cut_as_integer(weight_range)
-    for name, shape in (
-        ("weight", (out_features, in_features)),
-        ("bias", (out_features,)),
-    ):
+    for name in ("weight", "bias"):
+        shape = tuple(getattr(layer, name).shape)
         values = rng.integers(-limit, limit + 1, size=shape)
         parameter = torch.nn.Parameter(
             fxp.as_rational(torch.tensor(values, dtype=torch.float32))
         )
         setattr(layer, name, parameter)
-    return layer
 
 
 def create_model(
-    sizes: tuple[int, ...],
-    activation: str,
-    ends_with_activation: bool,
-    fxp: FxpArithmetic,
-    rng: np.random.Generator,
+    activation: str, fxp: FxpArithmetic, rng: np.random.Generator
 ) -> Sequential:
     weight_range = 2.0 if activation == "sigmoid" else 0.5
-    layers: list[DesignCreatorModule] = []
-    for in_features, out_features in pairwise(sizes):
-        linear = create_linear(in_features, out_features, fxp, weight_range, rng)
-        layers.append(linear)
-        layers.append(create_activation(activation, fxp.frac_bits))
-    return Sequential(*(layers if ends_with_activation else layers[:-1]))
+
+    def conv1d(
+        in_channels: int, out_channels: int, signal_length: int, kernel_size: int
+    ) -> Conv1d:
+        layer = Conv1d(
+            in_channels=in_channels,
+            out_channels=out_channels,
+            signal_length=signal_length,
+            kernel_size=kernel_size,
+            total_bits=fxp.total_bits,
+            frac_bits=fxp.frac_bits,
+        )
+        set_random_parameters(layer, fxp, weight_range, rng)
+        return layer
+
+    def linear(in_features: int, out_features: int) -> Linear:
+        layer = Linear(
+            in_features=in_features,
+            out_features=out_features,
+            total_bits=fxp.total_bits,
+            frac_bits=fxp.frac_bits,
+        )
+        set_random_parameters(layer, fxp, weight_range, rng)
+        return layer
+
+    return Sequential(
+        conv1d(INPUT_SHAPE[0], 3, INPUT_SHAPE[1], 3),
+        create_activation(activation, fxp.frac_bits),
+        MaxPooling1d(
+            total_bits=fxp.total_bits, in_features=9, kernel_size=2, num_channels=3
+        ),
+        conv1d(3, 4, 4, 2),
+        create_activation(activation, fxp.frac_bits),
+        AvgPooling1d(
+            total_bits=fxp.total_bits,
+            frac_bits=fxp.frac_bits,
+            in_features=3,
+            num_channels=4,
+        ),
+        Flatten1d(total_bits=fxp.total_bits, in_features=1, num_channels=4),
+        linear(4, 5),
+        create_activation(activation, fxp.frac_bits),
+        linear(5, 3),
+        ArgMax(total_bits=fxp.total_bits, in_features=3),
+    )
+
+
+def output_sizes(model: Sequential) -> list[int]:
+    """Number of output values of each layer for one sample."""
+    sizes = []
+    x = torch.zeros(1, *INPUT_SHAPE)
+    with torch.no_grad():
+        for layer in model:
+            x = layer(x)
+            sizes.append(x[0].numel())
+    return sizes
+
+
+def estimate_cycles(model: Sequential) -> int:
+    cycles = 0
+    for layer, size in zip(model, output_sizes(model), strict=True):
+        if isinstance(layer, Linear):
+            cycles += (layer.in_features + 2) * layer.out_features + 4
+        elif isinstance(layer, Conv1d):
+            cycles += size * (layer.in_channels * layer.kernel_size[0] + 2) + 4
+    return cycles
 
 
 def build_chain_top(build_dir: Path, model: Sequential) -> str:
-    """Connects the modules which the Sequential has written into build_dir."""
+    """Connects the modules which the Sequential has written into build_dir.
+
+    The last layer has to be ArgMax. LOGITS are its input values.
+    """
     counters: Counter[str] = Counter()
     wires: list[str] = []
     instances: list[str] = []
-    size_input = size = model[0].in_features
+    size_input = size = int(np.prod(INPUT_SHAPE))
+    sizes = output_sizes(model)
     data, valid = "DATA_IN", "DO_CALC"
 
     for index, layer in enumerate(model):
@@ -161,8 +219,7 @@ def build_chain_top(build_dir: Path, model: Sequential) -> str:
         counters[kind] += 1
         [module] = re.findall(r"^\s*module\s+(\w+)", source.read_text(), re.MULTILINE)
 
-        if isinstance(layer, Linear):
-            size = layer.out_features
+        if isinstance(layer, (Linear, Conv1d)):
             wires.append(f"    wire valid_{index};")
             instances.append(
                 f"    {module} L{index} (\n"
@@ -177,12 +234,21 @@ def build_chain_top(build_dir: Path, model: Sequential) -> str:
                 "    );"
             )
             valid = f"valid_{index}"
+        elif isinstance(layer, (MaxPooling1d, AvgPooling1d, Flatten1d, ArgMax)):
+            instances.append(f"    {module} A{index} (.A({data}), .Q(data_{index}));")
         else:
             instances.append(
                 f"    {module} #(.NUM_INPUTS({size})) A{index} "
                 f"(.A({data}), .Q(data_{index}));"
             )
-        wires.append(f"    wire signed [{size * BITWIDTH - 1}:0] data_{index};")
+        logits, logits_width = data, size * BITWIDTH
+        size = sizes[index]
+        width = (
+            layer.create_design("argmax").index_bits
+            if isinstance(layer, ArgMax)
+            else size * BITWIDTH
+        )
+        wires.append(f"    wire signed [{width - 1}:0] data_{index};")
         data = f"data_{index}"
 
     return "\n".join(
@@ -193,12 +259,14 @@ def build_chain_top(build_dir: Path, model: Sequential) -> str:
             "    input wire EN,",
             "    input wire DO_CALC,",
             f"    input wire signed [{size_input * BITWIDTH - 1}:0] DATA_IN,",
-            f"    output wire signed [{size * BITWIDTH - 1}:0] DATA_OUT,",
+            f"    output wire [{width - 1}:0] DATA_OUT,",
+            f"    output wire signed [{logits_width - 1}:0] LOGITS,",
             "    output wire DATA_VALID",
             ");",
             *wires,
             *instances,
             f"    assign DATA_OUT = {data};",
+            f"    assign LOGITS = {logits};",
             f"    assign DATA_VALID = {valid};",
             "endmodule",
             "",
@@ -207,31 +275,34 @@ def build_chain_top(build_dir: Path, model: Sequential) -> str:
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("sizes, ends_with_activation", [((8, 6, 5, 3), True)])
 @pytest.mark.parametrize("activation, frac_bits", [("prelu", 5)])
 def test_codesign(
     cocotb_test_fixture: CocotbTestFixture,
-    sizes: tuple[int, ...],
-    ends_with_activation: bool,
     activation: str,
     frac_bits: int,
 ) -> None:
     fxp = FxpArithmetic(
         FxpParams(total_bits=BITWIDTH, frac_bits=frac_bits, signed=True)
     )
-    rng = np.random.default_rng(sum(sizes) + frac_bits)
-    model = create_model(sizes, activation, ends_with_activation, fxp, rng)
+    rng = np.random.default_rng(frac_bits)
+    model = create_model(activation, fxp, rng)
 
     data_in = rng.integers(
         fxp.minimum_as_integer,
         fxp.maximum_as_integer + 1,
-        size=(NUM_SAMPLES, sizes[0]),
+        size=(NUM_SAMPLES, int(np.prod(INPUT_SHAPE))),
     ).tolist()
     model.eval()
+    inputs = fxp.as_rational(
+        torch.tensor(data_in, dtype=torch.float32).view(-1, *INPUT_SHAPE)
+    )
     with torch.no_grad():
-        output = model(fxp.as_rational(torch.tensor(data_in, dtype=torch.float32)))
-    expected = fxp.cut_as_integer(output).int().tolist()
-    assert len({tuple(row) for row in expected}) > 1
+        output = inputs
+        for layer in list(model)[:-1]:
+            output = layer(output)
+        expected = model(inputs).tolist()
+    logits = fxp.cut_as_integer(output).int().tolist()
+    assert len(set(expected)) > 1
 
     build_dir = cocotb_test_fixture.get_artifact_dir() / "verilog"
     model.create_design("my_network").save_to(build_dir, take_vhdl=False)  # type: ignore
@@ -240,8 +311,9 @@ def test_codesign(
     cocotb_test_fixture.write(
         {
             "data_in": data_in,
+            "logits": logits,
             "expected": expected,
-            "max_cycles": 2 * sum((a + 2) * b + 4 for a, b in pairwise(sizes)),
+            "max_cycles": 2 * estimate_cycles(model),
         }
     )
     cocotb_test_fixture.set_top_module_name("CHAIN")

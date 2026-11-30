@@ -51,13 +51,15 @@ How to read the tables:
 
 ### Pooling and normalization layers
 
-| Layer | FxP | Integer-only | Integer-only MPQ |
-|---|---|---|---|
-| MaxPool1d | – | `MaxPooling1d` (`maxpooling`): VHDL | – |
-| AvgPool1d | – | `AVGPooling1d` (`avgpooling1d`): VHDL | – |
-| AvgPool1d + Flatten | – | `AVGPooling1dFlatten` (`avgpooling1dflatten`): VHDL | `AVGPooling1dFlatten` (`avgpooling1dflatten`): VHDL |
-| BatchNorm1d | – | `BatchNorm1d` (`batchnorm1d`): VHDL | `BatchNorm1d` (`batchnorm1d`): VHDL |
-| LayerNorm1d | – | `LayerNorm1d` (`layernorm1d`): software only | – |
+| Layer                 | FxP                       | Integer-only                                        | Integer-only MPQ                                    |
+|-----------------------|---------------------------|-----------------------------------------------------|-----------------------------------------------------|
+| MaxPool1d             | `MaxPooling1d`: Verilog   | `MaxPooling1d` (`maxpooling`): VHDL                 | –                                                   |
+| AvgPool1d (global)    | `AvgPooling1d`: Verilog   | `AVGPooling1d` (`avgpooling1d`): VHDL               | –                                                   |
+| AvgPool1d + Flatten   | –                         | `AVGPooling1dFlatten` (`avgpooling1dflatten`): VHDL | `AVGPooling1dFlatten` (`avgpooling1dflatten`): VHDL |
+| Flatten               | `Flatten1d`: Verilog      | –                                                   | –                                                   |
+| ArgMax (output stage) | `ArgMax`: Verilog         | –                                                   | –                                                   |
+| BatchNorm1d           | –                         | `BatchNorm1d` (`batchnorm1d`): VHDL                 | `BatchNorm1d` (`batchnorm1d`): VHDL                 |
+| LayerNorm1d           | –                         | `LayerNorm1d` (`layernorm1d`): software only        | –                                                   |
 
 ### Activation functions
 
@@ -158,6 +160,7 @@ layer above.
 | `act_func`                                                                                                                     | Verilog  | Activation functions, including precomputed scalar and look-up table                                                                                                                                  |
 | `linear`                                                                                                                       | Verilog  | Linear layer with the weights as constants (`LINEAR_ARRAY`) or in a BRAM (`LINEAR_BRAM`), both also pipelined, see [Linear layers in Verilog](../../../docs/plugins/linear.md). Fixed-point converter |
 | `conv1d`                                                                                                                       | Verilog  | 1D convolution layer with one MAC core (`CONV1D`), also used for `BatchNormedConv1d`                                                                                                                  |
+| `pooling`                                                                                                                      | Verilog  | Combinational max pooling, global average pooling, flatten and ArgMax                                                                                                                                 |
 | `mac`, `mac_delta`                                                                                                             | Verilog  | Multiply-accumulate operators for arrays and BRAM, `mac_delta` with delta-compressed weights                                                                                                          |
 | `multipliers`                                                                                                                  | Verilog  | DSP, LUT, Booth and Dadda multipliers                                                                                                                                                                 |
 | `adders`                                                                                                                       | Verilog  | Half, full and ripple-carry adders                                                                                                                                                                    |
@@ -170,15 +173,19 @@ layer above.
 ## Known limitations
 
 - **`Sequential` and Verilog:** the top-level design for Verilog only provides
-  the ports of `LINEAR_ARRAY`. The layers are not connected yet. `num_mult` and
+  the ports of `LINEAR_ARRAY`, with the parameters `BITWIDTH_IN` and
+  `BITWIDTH_OUT`. The layers are not connected yet. `num_mult` and
   `use_bram` cannot be set through `Sequential`. The export raises a
   `NotImplementedError` if a layer has no Verilog export. Modules which several
   linear and convolution layers use, such as `MAC` and `MAC_CORE`, are written
   once into the folder `shared`.
 - **`Sequential` with `Conv1d` and linear layers:** `Conv1d` uses channels and
-  length, the linear layers expect one feature vector per sample, and
-  `nn.fixed_point` has no flatten layer to connect them in software. In hardware
-  the buses can be connected directly, as both use the order of `torch.flatten`.
+  length, the linear layers expect one feature vector per sample. Put a
+  `Flatten1d` between them. In hardware all buses use the order of
+  `torch.flatten`.
+- **Pooling layers:** `MaxPooling1d`, `AvgPooling1d`, `Flatten1d` and `ArgMax`
+  only have a Verilog export. `ArgMax` is only meant after a `Linear`, not for
+  the output of a `Conv1d`.
 - **FxP parameter export:** `Linear`, `BatchNormedLinear`, `Conv1d` and
   `BatchNormedConv1d` quantize weights and bias before the export.
   `FixedPointLSTMWithHardActivations` and `PReLU` cut their parameters towards
