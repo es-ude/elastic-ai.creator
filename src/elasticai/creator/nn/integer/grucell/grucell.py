@@ -30,7 +30,6 @@ class GRUCell(DesignCreatorModule, nn.Module):
         inputs_size: int,
         hidden_size: int,
         window_size: int,
-
         quant_bits: int | tuple[int, int],
         quant_data_dir: str | None = None,
         device: torch.device | str = torch.device("cpu"),

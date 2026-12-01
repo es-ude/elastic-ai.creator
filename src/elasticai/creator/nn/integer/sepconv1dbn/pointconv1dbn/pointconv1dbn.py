@@ -15,12 +15,12 @@ from elasticai.creator.nn.integer.quant_utils import (
     scaling_M,
     simulate_bitshifting,
 )
-from elasticai.creator.nn.integer.quant_utils.QParams import QParams
 from elasticai.creator.nn.integer.quant_utils.parameter_quantization import (
     accumulator_qparams,
     quantize_bias,
     quantize_weights,
 )
+from elasticai.creator.nn.integer.quant_utils.QParams import QParams
 from elasticai.creator.nn.integer.sepconv1dbn.pointconv1dbn.design import (
     PointConv1dBN as PointConv1dBNDesign,
 )
@@ -118,7 +118,9 @@ class PointConv1dBN(DesignCreatorModule, nn.Module):
         self.accumulator_width = accumulator.quant_bits
         self.q_fused_bias = quantize_bias(fused_bias, accumulator)
 
-        self.scale_factor_M = accumulator.scale_factor / self.outputs_QParams.scale_factor
+        self.scale_factor_M = (
+            accumulator.scale_factor / self.outputs_QParams.scale_factor
+        )
 
         self.scale_factor_m_q_shift, self.scale_factor_m_q = scaling_M(
             self.scale_factor_M

@@ -6,10 +6,6 @@ from torch.nn import functional as F
 
 from elasticai.creator.nn.integer.design_creator_module import DesignCreatorModule
 from elasticai.creator.nn.integer.math_operations import MathOperations
-from elasticai.creator.nn.integer.quant_utils.parameter_quantization import (
-    accumulator_qparams,
-    quantize_bias,
-)
 from elasticai.creator.nn.integer.MPQ.linear.design import Linear as LinearDesign
 from elasticai.creator.nn.integer.quant_utils import (
     GlobalMinMaxObserver,
@@ -17,6 +13,10 @@ from elasticai.creator.nn.integer.quant_utils import (
     SimQuant,
     scaling_M,
     simulate_bitshifting,
+)
+from elasticai.creator.nn.integer.quant_utils.parameter_quantization import (
+    accumulator_qparams,
+    quantize_bias,
 )
 from elasticai.creator.nn.integer.quant_utils.QParams import (
     AsymmetricSignedQParams,
@@ -75,7 +75,6 @@ class Linear(DesignCreatorModule, nn.Linear, MPQSupport):
             observer=GlobalMinMaxObserver(),
         ).to(self.device)
 
-
         self.outputs_QParams = AsymmetricSignedQParams(
             quant_bits=self.quant_bits_per_element["outputs"],
             observer=GlobalMinMaxObserver(),
@@ -93,7 +92,9 @@ class Linear(DesignCreatorModule, nn.Linear, MPQSupport):
             num_dimensions=self.num_dimensions,
             out_features=self.out_features,
             weights=self.q_weights.tolist(),
-            bias=self.q_bias.tolist() if self.q_bias is not None else [0] * self.out_features,
+            bias=self.q_bias.tolist()
+            if self.q_bias is not None
+            else [0] * self.out_features,
             m_q=self.scale_factor_m_q.item(),
             m_q_shift=self.scale_factor_m_q_shift.item(),
             z_x=self.inputs_QParams.zero_point.item(),
@@ -130,7 +131,9 @@ class Linear(DesignCreatorModule, nn.Linear, MPQSupport):
         else:
             self.q_bias = None
 
-        self.scale_factor_M = accumulator.scale_factor / self.outputs_QParams.scale_factor
+        self.scale_factor_M = (
+            accumulator.scale_factor / self.outputs_QParams.scale_factor
+        )
 
         self.scale_factor_m_q_shift, self.scale_factor_m_q = scaling_M(
             self.scale_factor_M

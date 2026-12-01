@@ -19,12 +19,12 @@ from elasticai.creator.nn.integer.quant_utils import (
     scaling_M,
     simulate_bitshifting,
 )
-from elasticai.creator.nn.integer.quant_utils.QParams import QParams
 from elasticai.creator.nn.integer.quant_utils.parameter_quantization import (
     accumulator_qparams,
     quantize_bias,
     quantize_weights,
 )
+from elasticai.creator.nn.integer.quant_utils.QParams import QParams
 from elasticai.creator.nn.integer.sepconv1dbn.depthconv1d.design import (
     DepthConv1d as DepthConv1dDesign,
 )
@@ -116,7 +116,9 @@ class DepthConv1d(DesignCreatorModule, nn.Conv1d):
         else:
             self.q_bias = None
 
-        self.scale_factor_M = accumulator.scale_factor / self.outputs_QParams.scale_factor
+        self.scale_factor_M = (
+            accumulator.scale_factor / self.outputs_QParams.scale_factor
+        )
 
         self.scale_factor_m_q_shift, self.scale_factor_m_q = scaling_M(
             self.scale_factor_M

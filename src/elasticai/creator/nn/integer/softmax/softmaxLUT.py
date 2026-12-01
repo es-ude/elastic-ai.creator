@@ -127,7 +127,8 @@ class SoftmaxLUT(DesignCreatorModule, nn.Module):
         q_numerator = tmp / (tmp_scale_factor * self.outputs_QParams.scale_factor)
         q_numerator = q_numerator.to(torch.int32)
         q_numerator = q_numerator.round_().clamp(
-            -(2 ** (self.activation_bits * 3 - 1)), 2 ** (self.activation_bits * 3 - 1) - 1
+            -(2 ** (self.activation_bits * 3 - 1)),
+            2 ** (self.activation_bits * 3 - 1) - 1,
         )
         self.Qinput2QNumerator_LUT_dict = {}
         for i in range(len(q_numerator)):

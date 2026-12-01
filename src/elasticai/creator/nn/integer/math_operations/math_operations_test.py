@@ -104,9 +104,7 @@ def test_intadd_caps_requested_width_and_warns(math_ops, bits):
     with pytest.warns(RuntimeWarning, match="using 32 bits instead"):
         result = math_ops.intadd(inputs, inputs, bits)
 
-    torch.testing.assert_close(
-        result, torch.tensor([-294967296], dtype=torch.int32)
-    )
+    torch.testing.assert_close(result, torch.tensor([-294967296], dtype=torch.int32))
     torch.testing.assert_close(
         math_ops.clamp_result(result, 8), torch.tensor([-128], dtype=torch.int32)
     )

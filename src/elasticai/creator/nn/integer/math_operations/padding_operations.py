@@ -29,7 +29,7 @@ def get_padded_q_inputs(
             input=q_inputs,
             pad=(padding_len, padding_len),
             mode="constant",
-            value=0, # zeropoint has to be subtracted already.
+            value=0,  # zeropoint has to be subtracted already.
         )
     return q_inputs
 

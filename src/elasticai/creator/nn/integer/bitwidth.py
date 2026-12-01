@@ -11,7 +11,9 @@ def split_quant_bits(quant_bits: int | tuple[int, int]) -> tuple[int, int]:
         and all(isinstance(width, int) for width in quant_bits)
     ):
         return quant_bits
-    raise TypeError("quant_bits must be an int or a tuple (weight_bits, activation_bits)")
+    raise TypeError(
+        "quant_bits must be an int or a tuple (weight_bits, activation_bits)"
+    )
 
 
 def require_uniform_quant_bits(weight_bits: int, activation_bits: int) -> None:

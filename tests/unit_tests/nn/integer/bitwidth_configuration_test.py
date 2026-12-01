@@ -46,7 +46,9 @@ def test_separate_activation_and_weight_widths_in_integer_inference(convolution)
     layer.precompute()
     assert layer.accumulator_width == 17
     torch.testing.assert_close(layer.int_forward(input_codes), expected_codes)
-    with pytest.raises(ValueError, match="requires equal weight and activation bit widths"):
+    with pytest.raises(
+        ValueError, match="requires equal weight and activation bit widths"
+    ):
         layer.create_design("mixed")
 
 
@@ -65,7 +67,9 @@ def test_composed_uniform_layer_forwards_both_widths():
             assert module.outputs_QParams.quant_bits == 10
         if hasattr(module, "weight_QParams"):
             assert module.weight_QParams.quant_bits == 4
-    with pytest.raises(ValueError, match="requires equal weight and activation bit widths"):
+    with pytest.raises(
+        ValueError, match="requires equal weight and activation bit widths"
+    ):
         layer.create_design("ffn")
 
 
