@@ -1,6 +1,7 @@
 import torch
 from torch import nn
 
+from elasticai.creator.nn.integer._dtypes import check_dtype
 from elasticai.creator.nn.integer.bitwidth import (
     require_uniform_quant_bits,
     split_quant_bits,
@@ -131,17 +132,18 @@ class LayerNorm1d(DesignCreatorModule, nn.LayerNorm):
     def int_forward(self, q_inputs: torch.Tensor) -> torch.Tensor:
         assert not self.training, "int_forward should be called in eval mode"
         assert self.precomputed, "precompute should be called before int_forward"
+        check_dtype("q_inputs", q_inputs, torch.int32)
 
         save_quant_data(q_inputs, self.quant_data_dir, f"{self.name}_q_x")
 
         q_inputs_sum = torch.sum(q_inputs, dim=-1, keepdim=True)
-        q_inputs_sum_mean = (q_inputs_sum / self.norm_dim).round().to(torch.int32)
-        numerator = self.math_ops.intsub(
-            q_inputs, q_inputs_sum_mean, self.inputs_QParams.quant_bits + 1
+        q_inputs_mean = q_inputs_sum / self.norm_dim
+        numerator = self.math_ops.clamp_result(
+            q_inputs - q_inputs_mean, self.inputs_QParams.quant_bits + 1
         )
 
-        var = numerator.float().square().mean(dim=-1, keepdim=True)
-        denominator = torch.sqrt(var).clamp_min(self.eps**0.5)
+        var = numerator.square().sum(dim=-1, keepdim=True) / self.norm_dim
+        denominator = torch.sqrt(var).to(torch.int32).clamp_min(1)
         normed_inputs = numerator / denominator
 
         centered_inputs = self.math_ops.intsub(

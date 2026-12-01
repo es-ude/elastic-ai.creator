@@ -1,12 +1,12 @@
 import pytest
 import torch
 
-from elasticai.creator.nn.integer.quant_utils.Observers import GlobalMinMaxObserver
-from elasticai.creator.nn.integer.quant_utils.QParams import AsymmetricSignedQParams
 from elasticai.creator.nn.integer.quant_utils.calculate_quant_params import (
     calculate_asymmetric_quant_params,
     calculate_symmetric_quant_params,
 )
+from elasticai.creator.nn.integer.quant_utils.Observers import GlobalMinMaxObserver
+from elasticai.creator.nn.integer.quant_utils.QParams import AsymmetricSignedQParams
 
 
 @pytest.fixture
@@ -222,6 +222,7 @@ def test_symmetric_unsigned_params_use_full_range_for_non_negative_data(eps):
     x_q = (torch.tensor([3.0]) / scale_factor + zero_point).round()
 
     assert x_q.item() == max_quant.item()
+
 
 @pytest.mark.parametrize("values", [[1.0, 2.0], [-2.0, -1.0]])
 def test_asymmetric_quantization_preserves_one_sided_range(values):

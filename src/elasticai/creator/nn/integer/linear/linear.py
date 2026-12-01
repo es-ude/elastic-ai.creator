@@ -159,7 +159,9 @@ class Linear(DesignCreatorModule, nn.Linear):
             out_features=self.out_features,
             weights=self.q_weights.tolist(),
             bias=(
-                self.q_bias.tolist() if self.q_bias is not None else [0] * self.out_features
+                self.q_bias.tolist()
+                if self.q_bias is not None
+                else [0] * self.out_features
             ),
             accumulator_width=self.accumulator_width,
             m_q=int(self.scale_factor_m_q.item()),

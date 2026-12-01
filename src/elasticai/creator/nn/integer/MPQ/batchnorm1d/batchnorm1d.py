@@ -15,15 +15,14 @@ from elasticai.creator.nn.integer.quant_utils import (
     scaling_M,
     simulate_bitshifting,
 )
-from elasticai.creator.nn.integer.quant_utils.QParams import (
-    AsymmetricSignedQParams,
-    QParams,
-)
 from elasticai.creator.nn.integer.quant_utils.parameter_quantization import (
     accumulator_qparams,
     fold_batchnorm_affine,
     quantize_bias,
-    quantize_weights,
+)
+from elasticai.creator.nn.integer.quant_utils.QParams import (
+    AsymmetricSignedQParams,
+    QParams,
 )
 from elasticai.creator.nn.integer.vhdl_test_automation.file_save_utils import (
     save_quant_data,
@@ -160,7 +159,9 @@ class BatchNorm1d(DesignCreatorModule, nn.BatchNorm1d, MPQSupport):
         self.accumulator_width = accumulator.quant_bits
         self.q_bias = quantize_bias(modified_bias, accumulator)
 
-        self.scale_factor_M = accumulator.scale_factor / self.outputs_QParams.scale_factor
+        self.scale_factor_M = (
+            accumulator.scale_factor / self.outputs_QParams.scale_factor
+        )
 
         self.scale_factor_m_q_shift, self.scale_factor_m_q = scaling_M(
             self.scale_factor_M
@@ -256,7 +257,9 @@ class BatchNorm1d(DesignCreatorModule, nn.BatchNorm1d, MPQSupport):
             )
             if self.training:
                 self.modified_weight_QParams.update_quant_params(modified_weight)
-            modified_weight = SimQuant.apply(modified_weight, self.modified_weight_QParams)
+            modified_weight = SimQuant.apply(
+                modified_weight, self.modified_weight_QParams
+            )
             accumulator = accumulator_qparams(
                 self.inputs_QParams,
                 self.modified_weight_QParams,

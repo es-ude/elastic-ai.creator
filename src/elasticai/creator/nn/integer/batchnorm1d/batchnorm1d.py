@@ -89,7 +89,7 @@ class BatchNorm1d(DesignCreatorModule, nn.BatchNorm1d):
         self.norm_dim = norm_dim
 
         self.name = name
-        
+
         self._weight_bits, self.activation_bits = split_quant_bits(quant_bits)
         self.quant_data_dir = quant_data_dir
         self.enable_error_analysis = enable_error_analysis
@@ -171,7 +171,9 @@ class BatchNorm1d(DesignCreatorModule, nn.BatchNorm1d):
         self.accumulator_width = accumulator.quant_bits
         self.q_bias = quantize_bias(modified_bias, accumulator)
 
-        self.scale_factor_M = accumulator.scale_factor / self.outputs_QParams.scale_factor
+        self.scale_factor_M = (
+            accumulator.scale_factor / self.outputs_QParams.scale_factor
+        )
 
         self.scale_factor_m_q_shift, self.scale_factor_m_q = scaling_M(
             self.scale_factor_M
@@ -208,9 +210,7 @@ class BatchNorm1d(DesignCreatorModule, nn.BatchNorm1d):
             self.q_weights, q_inputs, self.accumulator_width
         )
 
-        tmp = self.math_ops.intadd(
-            tmp, self.q_bias, self.accumulator_width
-        )
+        tmp = self.math_ops.intadd(tmp, self.q_bias, self.accumulator_width)
 
         tmp = simulate_bitshifting(
             tmp, self.scale_factor_m_q_shift, self.scale_factor_m_q
@@ -291,7 +291,9 @@ class BatchNorm1d(DesignCreatorModule, nn.BatchNorm1d):
             )
             if self.training:
                 self.modified_weight_QParams.update_quant_params(modified_weight)
-            modified_weight = SimQuant.apply(modified_weight, self.modified_weight_QParams)
+            modified_weight = SimQuant.apply(
+                modified_weight, self.modified_weight_QParams
+            )
             accumulator = accumulator_qparams(
                 self.inputs_QParams,
                 self.modified_weight_QParams,
@@ -312,8 +314,3 @@ class BatchNorm1d(DesignCreatorModule, nn.BatchNorm1d):
                     f"{self.name}_y",
                 )
         return outputs
-
-
-
-
-

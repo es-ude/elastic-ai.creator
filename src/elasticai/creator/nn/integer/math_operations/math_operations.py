@@ -261,7 +261,6 @@ class MathOperations:
         """
         assert a.shape == b.shape
         return self.int_elementwise_mul(a, b, c_quant_bits=c_quant_bits)
-        
 
     def int_elementwise_mul(
         self, a: torch.Tensor, b: torch.Tensor, c_quant_bits: int

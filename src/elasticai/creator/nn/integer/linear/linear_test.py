@@ -6,10 +6,11 @@ from elasticai.creator.nn.integer.linear.linear import Linear
 from elasticai.creator.nn.integer.math_operations.math_operations import MathOperations
 from elasticai.creator.nn.integer.quant_utils.calculate_quant_params import (
     calculate_asymmetric_quant_params,
-    calculate_symmetric_quant_params,
 )
 from elasticai.creator.nn.integer.quant_utils.Observers import GlobalMinMaxObserver
-from elasticai.creator.nn.integer.quant_utils.parameter_quantization import AccumulatorQParams
+from elasticai.creator.nn.integer.quant_utils.parameter_quantization import (
+    AccumulatorQParams,
+)
 from elasticai.creator.nn.integer.quant_utils.QParams import (
     AsymmetricSignedQParams,
     SymmetricSignedQParams,
@@ -103,16 +104,19 @@ def weights_quant_params(linear_layer, eps):
         weights_min_float,
         weights_max_float,
     )
+
+
 @pytest.fixture
 def bias_quant_params(inputs_quant_params, weights_quant_params):
-    input_scale_factor, _ , _, _= inputs_quant_params
-    weights_scale_factor, _ , _, _= weights_quant_params
-    bias_scale_factor= input_scale_factor*weights_scale_factor
+    input_scale_factor, _, _, _ = inputs_quant_params
+    weights_scale_factor, _, _, _ = weights_quant_params
+    bias_scale_factor = input_scale_factor * weights_scale_factor
     bias_limit = 2**19 - 1  # 18 product bits and 2 reduction bits
     bias_zero_point = torch.tensor([0], dtype=torch.int32)
     bias_min_float = -bias_limit * bias_scale_factor
     bias_max_float = bias_limit * bias_scale_factor
     return (bias_scale_factor, bias_zero_point, bias_min_float, bias_max_float)
+
 
 @pytest.fixture
 def outputs_quant_params(linear_layer, inputs, bias_quant_params, eps):
@@ -162,16 +166,18 @@ def q_weights_subtracted(linear_layer, weights_quant_params):
 
 
 @pytest.fixture
-def q_bias_subtracted(linear_layer, inputs_quant_params, weights_quant_params, bias_quant_params):
+def q_bias_subtracted(
+    linear_layer, inputs_quant_params, weights_quant_params, bias_quant_params
+):
     bias_scale, bias_zero_point, _, _ = bias_quant_params
-   
+
     q_bias = linear_layer.bias / bias_scale + bias_zero_point
     q_bias = q_bias.round_()
     new_quant_bits = 20
     qmax = (1 << (new_quant_bits - 1)) - 1
     qmin = -qmax
-    q_bias=q_bias.clamp(qmin, qmax)
-   
+    q_bias = q_bias.clamp(qmin, qmax)
+
     q_bias = q_bias.clone().detach().to(torch.int32)
 
     q_bias_subtracted = q_bias - bias_zero_point
@@ -270,7 +276,10 @@ def test_linear_loads_legacy_bias_quantization_state(linear_layer) -> None:
     checkpoint = model.state_dict()
     legacy_bias = SymmetricSignedQParams(32, GlobalMinMaxObserver())
     checkpoint.update(
-        {f"0.bias_QParams.{key}": value for key, value in legacy_bias.state_dict().items()}
+        {
+            f"0.bias_QParams.{key}": value
+            for key, value in legacy_bias.state_dict().items()
+        }
     )
 
     loaded = model.load_state_dict(checkpoint, strict=True)
@@ -623,7 +632,9 @@ def test_create_design_uses_work_library_and_resource_option(
 
 @pytest.mark.parametrize("bias_value", [-0.5, 0.5])
 def test_bias_quantization_clips_to_accumulator_width(bias_value):
-    layer = Linear(in_features=1, out_features=1, bias=True, quant_bits=8, name="").eval()
+    layer = Linear(
+        in_features=1, out_features=1, bias=True, quant_bits=8, name=""
+    ).eval()
     with torch.no_grad():
         layer.bias.fill_(bias_value)
     layer.inputs_QParams.scale_factor.fill_(2.0**-10)
@@ -639,7 +650,9 @@ def test_bias_quantization_clips_to_accumulator_width(bias_value):
 
 @pytest.mark.parametrize("bias_value", [-0.5, 0.5])
 def test_integer_forward_uses_clipped_bias_code(bias_value):
-    layer = Linear(in_features=1, out_features=1, bias=True, quant_bits=8, name="").eval()
+    layer = Linear(
+        in_features=1, out_features=1, bias=True, quant_bits=8, name=""
+    ).eval()
     with torch.no_grad():
         layer.weight.zero_()
         layer.bias.fill_(bias_value)

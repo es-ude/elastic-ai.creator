@@ -20,12 +20,12 @@ from elasticai.creator.nn.integer.quant_utils import (
     scaling_M,
     simulate_bitshifting,
 )
-from elasticai.creator.nn.integer.quant_utils.QParams import QParams
 from elasticai.creator.nn.integer.quant_utils.parameter_quantization import (
     accumulator_qparams,
     quantize_bias,
     quantize_weights,
 )
+from elasticai.creator.nn.integer.quant_utils.QParams import QParams
 from elasticai.creator.nn.integer.vhdl_test_automation.file_save_utils import (
     save_quant_data,
 )
@@ -56,7 +56,6 @@ class Conv1dBN(DesignCreatorModule, nn.Module):
         self.name = name
         self._weight_bits, self.activation_bits = split_quant_bits(quant_bits)
         self.quant_data_dir = quant_data_dir
-
 
         self.conv1d = nn.Conv1d(
             in_channels=self.in_channels,
@@ -130,7 +129,9 @@ class Conv1dBN(DesignCreatorModule, nn.Module):
         self.accumulator_width = accumulator.quant_bits
         self.q_fused_bias = quantize_bias(fused_bias, accumulator)
 
-        self.scale_factor_M = accumulator.scale_factor / self.outputs_QParams.scale_factor
+        self.scale_factor_M = (
+            accumulator.scale_factor / self.outputs_QParams.scale_factor
+        )
 
         self.scale_factor_m_q_shift, self.scale_factor_m_q = scaling_M(
             self.scale_factor_M

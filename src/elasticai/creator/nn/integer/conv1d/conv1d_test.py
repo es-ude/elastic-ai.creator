@@ -1,10 +1,8 @@
 import pytest
 import torch
-from torch.nn import functional as F
 
 from elasticai.creator.file_generation.in_memory_path import InMemoryFile, InMemoryPath
 from elasticai.creator.nn.integer.conv1d import Conv1d
-from elasticai.creator.nn.integer.conv1d.conv1d import Conv1d
 
 
 def train(layer, inputs: torch.Tensor, **forward_kwargs) -> None:
@@ -92,8 +90,6 @@ def test_creates_design(layer, inputs) -> None:
     }
 
 
-
-
 @pytest.mark.parametrize("bias_value", [-0.5, 0.5])
 def test_conv1d_clips_bias_to_accumulator_range(bias_value):
     layer = Conv1d(
@@ -103,8 +99,7 @@ def test_conv1d_clips_bias_to_accumulator_range(bias_value):
         quant_bits=8,
         padding=0,
         seq_len=0,
-        name=""
-        
+        name="",
     ).eval()
     with torch.no_grad():
         layer.weight.zero_()
@@ -119,9 +114,10 @@ def test_conv1d_clips_bias_to_accumulator_range(bias_value):
         torch.tensor([[[int(bias_value * 32)]]], dtype=torch.int32),
     )
 
+
 @pytest.mark.parametrize("kernel_size,output_shift", [(50, 17), (20000, 25)])
 @pytest.mark.parametrize("negative_inputs", [False, True])
-def test_conv1d_accumulator_uses_int32_arithmetic(
+def test_conv1d_accumulator_uses_int32_arithmetic_and_warns_when_overflow_occurs(
     kernel_size, output_shift, negative_inputs
 ):
     layer = Conv1d(
@@ -131,7 +127,7 @@ def test_conv1d_accumulator_uses_int32_arithmetic(
         quant_bits=8,
         padding=0,
         seq_len=0,
-        name=""
+        name="",
     ).eval()
     with torch.no_grad():
         layer.weight.fill_(255)
@@ -154,11 +150,11 @@ def test_conv1d_accumulator_uses_int32_arithmetic(
     )
     accumulator = 2 * kernel_size * 255 * 255 * (-1 if negative_inputs else 1)
     accumulator = (accumulator + 2**31) % 2**32 - 2**31
-    expected_code = round(accumulator / (2**output_shift))
+    expected_result = round(accumulator / (2**output_shift))
     # Requantization keeps the final code in range, exposing int32 wraparound
     # rather than hiding it through output saturation.
-    assert -128 < expected_code < 127
+    assert -128 < expected_result < 127
     torch.testing.assert_close(
         layer.int_forward(inputs),
-        torch.tensor([[[expected_code]]], dtype=torch.int32),
+        torch.tensor([[[expected_result]]], dtype=torch.int32),
     )
