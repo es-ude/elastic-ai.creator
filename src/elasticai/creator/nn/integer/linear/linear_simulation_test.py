@@ -62,7 +62,9 @@ def read_integers(path: Path) -> list[int]:
     "in_features, out_features, options, force_saturation",
     [
         pytest.param(4, 3, dict(), False, id="1d", marks=ROM_NOT_CLOCKED),
-        pytest.param(4, 3, dict(num_dimensions=2), False, id="2d", marks=ROM_NOT_CLOCKED),
+        pytest.param(
+            4, 3, dict(num_dimensions=2), False, id="2d", marks=ROM_NOT_CLOCKED
+        ),
         pytest.param(
             1,
             3,

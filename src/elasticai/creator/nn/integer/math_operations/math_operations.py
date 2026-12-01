@@ -47,7 +47,7 @@ class MathOperations:
         """
         check_dtype("a", a, torch.int32)
         check_dtype("b", b, torch.int32)
-        c = a.to(torch.int32) + b.to(device=a.device, dtype=torch.int32)
+        c = a + b.to(device=a.device)
 
         return self.clamp_result(c, c_quant_bits)
 
@@ -70,7 +70,7 @@ class MathOperations:
         check_dtype("a", a, torch.int32)
         check_dtype("b", b, torch.int32)
 
-        c = a.to(torch.int32) - b.to(device=a.device, dtype=torch.int32)
+        c = a - b.to(device=a.device)
         return self.clamp_result(c, c_quant_bits)
 
     def intmatmul(
