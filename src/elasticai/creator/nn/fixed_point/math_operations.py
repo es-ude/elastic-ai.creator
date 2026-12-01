@@ -4,6 +4,7 @@ import torch
 
 from elasticai.creator.arithmetic import FxpArithmetic
 from elasticai.creator.base_modules.conv1d import MathOperations as Conv1dOps
+from elasticai.creator.base_modules.conv2d import MathOperations as Conv2dOps
 from elasticai.creator.base_modules.linear import MathOperations as LinearOps
 from elasticai.creator.base_modules.lstm_cell import MathOperations as LSTMOps
 from elasticai.creator.nn.fixed_point.fxp_round_cut import (
@@ -15,7 +16,7 @@ from elasticai.creator.nn.fixed_point.fxp_round_cut import (
 )
 
 
-class MathOperations(LinearOps, Conv1dOps, LSTMOps):
+class MathOperations(LinearOps, Conv1dOps, Conv2dOps, LSTMOps):
     def __init__(self, config: FxpArithmetic) -> None:
         self.config = config
 

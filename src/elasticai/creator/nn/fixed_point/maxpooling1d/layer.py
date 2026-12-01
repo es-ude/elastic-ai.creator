@@ -1,11 +1,10 @@
-import torch
-
+from elasticai.creator.base_modules.maxpool1d import MaxPool1d as MaxPool1dBase
 from elasticai.creator.nn.design_creator_module import DesignCreatorModule
 
 from .design import MaxPooling1d as MaxPooling1dDesign
 
 
-class MaxPooling1d(DesignCreatorModule, torch.nn.MaxPool1d):
+class MaxPooling1d(DesignCreatorModule, MaxPool1dBase):
     def __init__(
         self,
         total_bits: int,
@@ -26,29 +25,19 @@ class MaxPooling1d(DesignCreatorModule, torch.nn.MaxPool1d):
         """
         if not 1 <= kernel_size <= in_features:
             raise ValueError("kernel_size has to be between 1 and in_features")
-        super().__init__(kernel_size=kernel_size, stride=kernel_size)
+        super().__init__(
+            in_features=in_features,
+            kernel_size=kernel_size,
+            num_channels=num_channels,
+            stride=kernel_size,
+        )
         self._total_bits = total_bits
-        self._in_features = in_features
-        self._num_channels = num_channels
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """:param x: Inputs of the shape (batch, num_channels, in_features)"""
-        _check_shape(x, self._num_channels, self._in_features)
-        return super().forward(x)
 
     def create_design(self, name: str) -> MaxPooling1dDesign:
         return MaxPooling1dDesign(
             name=name,
             total_bits=self._total_bits,
-            in_features=self._in_features,
-            num_channels=self._num_channels,
+            in_features=self.in_features,
+            num_channels=self.num_channels,
             kernel_size=int(self.kernel_size),  # type: ignore
-        )
-
-
-def _check_shape(x: torch.Tensor, num_channels: int, in_features: int) -> None:
-    if x.dim() != 3 or tuple(x.shape[1:]) != (num_channels, in_features):
-        raise ValueError(
-            f"Expected inputs of the shape (batch, {num_channels}, {in_features}), "
-            f"got {tuple(x.shape)}"
         )
