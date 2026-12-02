@@ -155,18 +155,7 @@ async def mac_calculation(
         )
         dt = int((t1 - t0) / period_clk)
         assert dt == int(num_params / num_mult) + 1
-        if check != result:
-            print("\n")
-            print(bias0)
-            print(data0)
-            print(gain0)
-            print(
-                check,
-                dut.mac_out.value.to_signed(),
-                dut.OUT_DATA.value.to_signed(),
-                result,
-            )
-        assert result == check
+        assert result == check, f"bias {bias0}, data {data0}, weights {gain0}"
 
 
 def run_core(

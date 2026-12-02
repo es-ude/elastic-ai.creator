@@ -110,13 +110,7 @@ async def mac_calculation(
             is_signed=is_signed,
         )
         result = dut.OUT_DATA.value.to_signed()
-        if check != result:
-            print("\n")
-            print(f"bias: {bias0}")
-            print(f"data: {data0}")
-            print(f"weights: {gain0}")
-            print(f"memory: {memory}")
-        assert result == check
+        assert result == check, f"bias {bias0}, data {data0}, weights {gain0}"
 
 
 @pytest.mark.simulation

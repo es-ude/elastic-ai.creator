@@ -56,12 +56,7 @@ async def precomputed_transfer_func(
         dut.A.value = xin
         await Timer(2, unit="step")
         xoutput.append(dut.Q.value.to_signed())
-    if not xoutput == check:
-        print("xin: ", xinput)
-        print("xout: ", xoutput)
-        print("ref: ", check)
-        # plot_data(din=xinput, dout=xoutput, xcheck=check, yref=ref)
-    assert xoutput == check
+    assert xoutput == check, f"input {xinput}"
     assert xinput == input
 
 

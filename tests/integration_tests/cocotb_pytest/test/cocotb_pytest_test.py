@@ -35,5 +35,4 @@ def test_can_add_srcs_from_package(cocotb_test_fixture: CocotbTestFixture):
     x = 1
     cocotb_test_fixture.write({"input_data": [1, 2], "x": x})
     package = ".".join(__spec__.parent.split(".")[0:-1])
-    print(package)
     cocotb_test_fixture.add_srcs_from_package(package, "vhdl/*.vhd")

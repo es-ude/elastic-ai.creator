@@ -159,11 +159,9 @@ async def linear_bram_tb(
                 dut, bitwidth, data, holds_output=is_pipelined
             )
             assert num_clocks == num_cycles
-            if not all_within_tolerance(result=result, expected=expected_batch, tol=0):
-                print(f"data: {data}")
-                print(f"result: {result}")
-                print(f"expected: {expected_batch}")
-                assert False
+            assert all_within_tolerance(
+                result=result, expected=expected_batch, tol=0
+            ), f"data {data}, result {result}, expected {expected_batch}"
 
     if expected_in:
         await check(expected_in)

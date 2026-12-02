@@ -100,16 +100,7 @@ async def mac_delta_tb(
 
         dt = int((t1 - t0) / period_clk)
         assert dt == ceil(num_params / num_mult) + 3
-        if check != result:
-            print("\n")
-            print(data0)
-            print(bias0)
-            print(gain0)
-            print("\n")
-            print(init1)
-            print(gain1)
-            print(check, dut.mac_out.value.to_signed(), dut.OUT_DATA.value.to_signed())
-        assert dut.OUT_DATA.value.to_signed() == check
+        assert result == check, f"bias {bias0}, data {data0}, weights {gain0}"
 
 
 @pytest.mark.simulation

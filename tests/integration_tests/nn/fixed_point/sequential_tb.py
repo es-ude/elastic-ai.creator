@@ -51,12 +51,6 @@ async def layer_computation_test(dut):
         dut.y_address.value = 0
         chck_test.extend(chck_ite)
 
-        if not all(chck_ite):
-            print(f"\n--- Run {ite} ---")
-            print(f"Chck: {chck_ite}")
-            print(f"Pred: {result}")
-            print(f"True: {ref_out}")
-
         # --- Do reset
         for _ in range(2):
             await RisingEdge(dut.clock)

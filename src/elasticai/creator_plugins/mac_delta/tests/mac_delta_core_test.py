@@ -170,17 +170,9 @@ async def mac_calculation(
                 val_gain += conv_wght.integer_to_binary_string_verilog(val).split("b")[
                     -1
                 ]
-                print(val_gain)
             dut.INITIAL_WEIGHT.value = initd
             dut.IN_WEIGHTS.value = LogicArray(val_gain)
             await RisingEdge(dut.CLK_SYS)
-            if "gen_delta_consecutive" in dir(dut):
-                print("\n")
-                val1 = dut.gen_delta_consecutive.weight_decompressed.value
-                for val0, weightsd in zip(
-                    dut.gen_delta_consecutive.weight_decompressed_comb.value, gain
-                ):
-                    print(val0.to_signed(), val1.to_signed(), weightsd)
 
         dut.INITIAL_WEIGHT.value = 0
         dut.IN_WEIGHTS.value = 0
@@ -189,7 +181,6 @@ async def mac_calculation(
             await RisingEdge(dut.CLK_SYS)
 
         dut.DO_CALC.value = 0
-        result = dut.OUT_DATA.value.to_signed()
         t1 = get_sim_time("ns")
         await RisingEdge(dut.CLK_SYS)
 
@@ -203,15 +194,9 @@ async def mac_calculation(
 
         dt = int((t1 - t0) / period_clk)
         assert dt == int(num_params / num_mult) + 2
-        if check != result:
-            print("\n")
-            print(bias0)
-            print(data0)
-            print(gain0)
-            print(initd)
-            print(gaind)
-            print(check, dut.mac_out.value.to_signed(), dut.OUT_DATA.value.to_signed())
-        assert dut.OUT_DATA.value.to_signed() == check
+        assert dut.OUT_DATA.value.to_signed() == check, (
+            f"bias {bias0}, data {data0}, weights {gain0}"
+        )
 
 
 def write_delta_testdata(

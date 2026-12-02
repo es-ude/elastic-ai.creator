@@ -55,7 +55,6 @@ async def mult_calculation(dut, bitwidth: int, is_signed: bool):
         assert dut.DRDY.value == 1
 
         check = arith_mult.clamp(a * b)
-        print(a, b, dut.Q.value, check)
         if is_signed:
             assert dut.Q.value.to_signed() == check
         else:
