@@ -18,3 +18,4 @@ from .precomputed import Tanh as Tanh
 from .prelu import PReLU as PReLU
 from .prelu2 import PReLU2 as PReLU2
 from .relu import ReLU as ReLU
+from .softmax import Softmax as Softmax
