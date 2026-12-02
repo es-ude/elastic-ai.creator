@@ -9,7 +9,7 @@ activation functions (input `A`, output `Q`, no clock):
 - ArgMax (signed, lowest index wins on ties)
 
 All values are packed into one bus, with value 0 at the MSBs, as in
-`LINEAR_ARRAY` and `CONV1D`. For data of shape `(channels, seq_len)`, sample `t`
+`LINEAR_ARRAY` and `CONV1D_ARRAY`. For data of shape `(channels, seq_len)`, sample `t`
 of channel `c` has the index `c * seq_len + t`, which is the order of
 `torch.flatten`. The modules can therefore be connected directly to the linear
 and convolution modules. `NUM_INPUTS` is the sequence length per channel (for

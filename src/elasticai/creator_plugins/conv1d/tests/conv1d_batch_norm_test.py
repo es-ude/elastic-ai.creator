@@ -1,4 +1,4 @@
-"""Co-design test of CONV1D with BatchNormedConv1d.
+"""Co-design test of CONV1D_ARRAY with BatchNormedConv1d.
 
 cocotb finds the testbench conv1d_tb only as a member of this module, so it has to
 be imported although no test uses its name.
@@ -117,7 +117,7 @@ def test_codesign(
             ),
         }
     )
-    cocotb_test_fixture.set_top_module_name("CONV1D_2")
+    cocotb_test_fixture.set_top_module_name("CONV1D_ARRAY_2")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
     cocotb_test_fixture.run(params={}, defines={})

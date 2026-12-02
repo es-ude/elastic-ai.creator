@@ -3,11 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     28.11.2026, 19:18:28
-// Last Change:     29.11.2026, 19:54:42
+// Last Change:     02.12.2026, 20:51:02
 // Copied on: 	    §{date_copy_created}
 // Module Name:     1D convolution layer (only inference, no padding)
 // Target Devices:  FPGA
-// Tool Versions:   1v0
+// Tool Versions:   1v1
 // Processing:      The rising edge of DO_CALC starts a run. One MAC core computes all
 //                  output values one after the other: for each output channel the
 //                  L_OUT = (LENGTH - KERNEL_SIZE) / STRIDE + 1 positions. In every
@@ -42,7 +42,7 @@
 //////////////////////////////////////////////////////////////////////////////////
 
 
-module CONV1D#(
+module CONV1D_ARRAY#(
     parameter integer BITWIDTH = 8,
     parameter integer LENGTH = 6,
     parameter integer CH_IN = 2,
