@@ -3,7 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     28.11.2026
-// Last Change:     30.11.2026, 14:49:41
+// Last Change:     02.12.2026, 08:40:21
 // Copied on: 	    §{date_copy_created}
 // Module Name:     1D Global Average-Pooling used in DNN (FxP and integer-only)
 // Target Devices:  ASIC / FPGA
@@ -47,15 +47,15 @@ module AVGPOOLING1D#(
     // Signed width of the positive multiplier: bit length of M_Q plus sign bit
     localparam integer MQ_WIDTH = $clog2(M_Q + 1) + 1;
     localparam integer PROD_WIDTH = ACC_WIDTH + MQ_WIDTH;
-    // One additional bit for adding the (32-bit) output zero point
-    localparam integer OUT_WIDTH = ((PROD_WIDTH > 32) ? PROD_WIDTH : 32) + 2;
+    // One additional bit for adding the (BITWIDTH_OUT-bit) output zero point
+    localparam integer OUT_WIDTH = ((PROD_WIDTH > BITWIDTH_OUT) ? PROD_WIDTH : BITWIDTH_OUT) + 2;
 
     localparam signed [OUT_WIDTH-1:0] SAT_MAX = {{(OUT_WIDTH-BITWIDTH_OUT+1){1'b0}}, {(BITWIDTH_OUT-1){1'b1}}};
     localparam signed [OUT_WIDTH-1:0] SAT_MIN = ~SAT_MAX;
 
     wire signed [ACC_WIDTH-1:0] sum_offset;
     wire signed [MQ_WIDTH-1:0] scale;
-    wire signed [31:0] zero_out;
+    wire signed [BITWIDTH_OUT-1:0] zero_out;
     assign sum_offset = NUM_INPUTS * Z_X;
     assign scale = M_Q;
     assign zero_out = Z_Y;
