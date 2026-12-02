@@ -3,6 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     18.07.2025 18:38:32
+// Last Change:     22.09.2026, 08:32:00
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Dadda-optimized Array Multiplier (signed, 10-bit)
 // Target Devices:  ASIC, FPGA

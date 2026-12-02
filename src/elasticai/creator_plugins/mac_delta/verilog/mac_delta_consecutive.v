@@ -3,7 +3,7 @@
 // Engineer:        AE
 // 
 // Create Date:     24.05.2026, 08:19
-// Last Change:     29.11.2026, 15:58:12
+// Last Change:     29.11.2026, 15:42:06
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Multiply-Accumulate Operator with Delta-compressed Weights
 // Target Devices:  FPGA / ASIC (call LUT-based multiplier with custom integration)

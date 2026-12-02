@@ -3,6 +3,7 @@
 // Engineer:        AE
 // 
 // Create Date:     24.05.2026, 08:19
+// Last Change:     03.08.2026, 13:50:19
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Computation Core for Multiply-Accumulate Operator with Delta-Compression
 // Target Devices:  FPGA / ASIC (call LUT-based multiplier with custom integration)

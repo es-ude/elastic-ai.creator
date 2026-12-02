@@ -3,7 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     22.01.2026, 08:20:44
-// Last Change:     29.11.2026, 16:00:50
+// Last Change:     29.11.2026, 15:09:34
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Programmable ReLU-Activation Function
 // Target Devices:  ASIC / FPGA

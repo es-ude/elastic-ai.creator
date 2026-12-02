@@ -3,7 +3,7 @@
 // Engineer:        AE
 // 
 // Create Date:     13.07.2026 09:22:58
-// Last Change:     29.11.2026, 16:37:20
+// Last Change:     29.11.2026, 15:42:06
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Multiply-Accumulate Operator for BRAM Processing with Delta-Weights
 // Target Devices:  FPGA / ASIC (call LUT-based multiplier with custom integration)

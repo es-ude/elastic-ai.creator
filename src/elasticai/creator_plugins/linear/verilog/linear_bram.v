@@ -3,7 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     21.10.2026, 17:23:01
-// Last Change:     30.11.2026, 11:06:51
+// Last Change:     30.11.2026, 11:35:48
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Template of a BRAM-used linear / fully connected layer (only inference)
 // Target Devices:  FPGA

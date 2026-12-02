@@ -3,6 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     13.11.2020 09:22:46
+// Last Change:     28.11.2026, 22:44:39
 // Copied on: 	    §{date_copy_created}
 // Module Name:     LUT-based Multiplier for Signed Input
 // Target Devices:  ASIC, FPGA
