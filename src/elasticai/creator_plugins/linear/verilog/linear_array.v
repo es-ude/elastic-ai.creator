@@ -3,14 +3,16 @@
 // Engineer:        AE
 //
 // Create Date:     18.09.2026, 15:47:03
-// Last Change:     30.11.2026, 11:06:51
+// Last Change:     02.12.2026, 16:22:42
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Template of an array-based linear / fully connected layer (only inference)
 // Target Devices:  FPGA
-// Tool Versions:   1v2
+// Tool Versions:   1v3
 // Processing:      The rising edge of DO_CALC starts a run. DATA_VALID is low while EN is low. EN low
 //                  during a run aborts it, DATA_VALID stays low until the next complete run.
-// Dependencies:    MAC (array) operator, multipliers (DSP, LUT)
+// Dependencies:    MAC (array) operator, LUTROM_DUAL (weights at port A, bias at port B), multipliers (DSP, LUT)
+// Memory layout:   As the BRAM of LINEAR_BRAM: per neuron SIZE_INPUT weights, the bias and NUM_MULT-1
+//                  unused values, so a neuron takes SIZE_INPUT / NUM_MULT + 1 words of NUM_MULT values
 //
 // State: 	        Not tested!
 // Improvements:    Actual rounding error at output, coming from downscaling? Add
@@ -43,15 +45,15 @@ module LINEAR_ARRAY#(
     output wire DATA_VALID
 );
     // --- Local parameters to set signals
-    localparam integer BITS_WEIGHTS_NEURON = SIZE_INPUT * BITWIDTH;
     localparam integer STOP_NEURON_CNT = SIZE_INPUT / NUM_MULT - 1;
 
     // --- Accumulator oversizing, has to fit to BIAS and WEIGHTS
     localparam integer BITS_OVERSIZE = $clog2(SIZE_INPUT + 1);
 
-    // --- Parameter ordering = BIAS: {n-1, ..., 0}, Weights: {w_(n-1), ... w_0}
-    localparam signed [SIZE_OUTPUT* BITWIDTH-1:0] BIAS = { 8'sd3, 8'sd2, 8'sd1 };
-    localparam signed [SIZE_OUTPUT* BITS_WEIGHTS_NEURON-1:0] WEIGHTS = { -8'sd12, 8'sd11, -8'sd10, 8'sd9, -8'sd8, 8'sd7, -8'sd6, 8'sd5, -8'sd4, 8'sd3, -8'sd2, 8'sd1 };
+    localparam integer NUM_WEIGHTS = SIZE_INPUT * SIZE_OUTPUT;
+    localparam integer NUM_GROUPS = SIZE_INPUT / NUM_MULT;
+    localparam integer NUM_PARAMS = SIZE_OUTPUT * (SIZE_INPUT + NUM_MULT);
+    localparam integer BITS_ROM_ADR = (NUM_PARAMS > 1) ? $clog2(NUM_PARAMS) : 1;
 
     // --- Internal signals
     wire [BITWIDTH-1:0] mac_dout;
@@ -60,6 +62,13 @@ module LINEAR_ARRAY#(
     reg [$clog2(STOP_NEURON_CNT):0] cnt_ite;
     reg [$clog2(SIZE_OUTPUT):0] cnt_idx;
     wire [SIZE_OUTPUT * BITWIDTH-1:0] data_out_next;
+    wire [BITS_ROM_ADR-1:0] rom_adr, bias_adr;
+    wire [NUM_MULT * BITWIDTH-1:0] rom_dout, weights_group;
+    wire [NUM_WEIGHTS * BITWIDTH-1:0] weights_all;
+    wire [BITWIDTH-1:0] bias;
+    reg [$clog2(NUM_GROUPS + 1)-1:0] cnt_group;
+    reg [$clog2(SIZE_OUTPUT + 1)-1:0] cnt_neuron;
+    reg [$clog2(NUM_WEIGHTS / NUM_MULT + 1)-1:0] cnt_word;
 
     assign clear_ops = ~(|cnt_ite || !mac_busy);
     assign calc_trigger_ops = EN && calc_start;
@@ -76,11 +85,38 @@ module LINEAR_ARRAY#(
         end
     endgenerate
 
+    assign rom_adr = cnt_word + cnt_neuron;
+    assign bias_adr = cnt_idx * (SIZE_INPUT + NUM_MULT) + SIZE_INPUT;
+
+    LUTROM_DUAL#(
+        .BITWIDTH(BITWIDTH),
+        .ROMWIDTH(NUM_PARAMS),
+        .NUM_PARALLEL_A(NUM_MULT),
+        .ALIGNED_A(1),
+        .NUM_PARALLEL_B(1),
+        .ALIGNED_B(0)
+    ) PARAM_ROM (
+        .CLK_RAM(CLK_SYS),
+        .EN(1'b1),
+        .ADR_A(rom_adr),
+        .DOUT_A(rom_dout),
+        .ADR_B(bias_adr),
+        .DOUT_B(bias)
+    );
+
+    genvar lane;
+    generate
+        for (lane = 0; lane < NUM_MULT; lane = lane + 1) begin : g_lane
+            assign weights_group[lane*BITWIDTH +: BITWIDTH] = rom_dout[(NUM_MULT-1-lane)*BITWIDTH +: BITWIDTH];
+        end
+    endgenerate
+    assign weights_all = {(NUM_WEIGHTS / NUM_MULT){weights_group}};
+
     // --- Using the MAC
     MAC#(
         .BITWIDTH(BITWIDTH),
         .NUM_MULT(NUM_MULT),
-        .SIZE_INPUT(SIZE_INPUT * SIZE_OUTPUT),
+        .SIZE_INPUT(NUM_WEIGHTS),
         .SIZE_DATA(SIZE_INPUT),
         .BITS_OVERSIZE(BITS_OVERSIZE),
         .BITS_SCALE_BIAS(BITS_SCALE_BIAS),
@@ -91,8 +127,8 @@ module LINEAR_ARRAY#(
         .EN(EN),
         .DO_CALC(calc_trigger_ops),
         .DO_CLEAR(clear_ops),
-        .IN_BIAS(BIAS[(cnt_idx*BITWIDTH)+:BITWIDTH]),
-        .IN_WEIGHTS(WEIGHTS),
+        .IN_BIAS(bias),
+        .IN_WEIGHTS(weights_all),
         .IN_DATA(DATA_IN),
         .OUT_DATA(mac_dout),
         .DATA_RDY(mac_done),
@@ -109,8 +145,20 @@ module LINEAR_ARRAY#(
             start_dropped <= 1'd0;
             cnt_ite <= 'd0;
             cnt_idx <= 'd0;
+            cnt_group <= 'd0;
+            cnt_neuron <= 'd0;
+            cnt_word <= 'd0;
             DATA_OUT <= 'd0;
         end else begin
+            if(EN && mac_busy) begin
+                cnt_group <= (cnt_group == NUM_GROUPS - 1) ? 'd0 : cnt_group + 'd1;
+                cnt_neuron <= cnt_neuron + ((cnt_group == NUM_GROUPS - 1) ? 'd1 : 'd0);
+                cnt_word <= cnt_word + 'd1;
+            end else begin
+                cnt_group <= 'd0;
+                cnt_neuron <= 'd0;
+                cnt_word <= 'd0;
+            end
             calc_delay <= (EN) ? DO_CALC : calc_delay;
             calc_start <= EN && DO_CALC && !calc_delay && MOD_RDY;
             start_dropped <= (calc_start && !EN) || (start_dropped && !calc_trigger_ops);

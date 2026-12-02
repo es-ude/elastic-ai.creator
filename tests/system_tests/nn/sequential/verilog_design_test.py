@@ -93,6 +93,7 @@ class TestSequentialVerilogExport:
     ) -> None:
         for file in (
             "linear_0/linear_array_linear_0.v",
+            "linear_0/lutrom_dual_port_linear_0_params.v",
             "shared/mac_array.v",
             "shared/mac_core.v",
             "shared/mult_dsp_signed.v",

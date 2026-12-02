@@ -13,7 +13,7 @@ from elasticai.creator.testing import (
     all_within_tolerance,
     eai_testbench,
 )
-from elasticai.creator_plugins import linear, mac, multipliers
+from elasticai.creator_plugins import bram, linear, mac, multipliers
 
 
 def model_linear_layer(
@@ -49,6 +49,26 @@ def model_linear_layer(
         ).tolist()
         sum.append(data_clipped)
     return sum
+
+
+def read_param_rom(
+    dut, bitwidth: int, size_input: int, size_output: int, num_mult: int
+) -> tuple[LogicArray, LogicArray]:
+    """Bias and weights from PARAM_ROM, sorted as in the BRAM of LINEAR_BRAM."""
+    bits = str(dut.PARAM_ROM.LUTROM_DATA.value)
+    num_values = len(bits) // bitwidth
+    values = [
+        bits[(num_values - 1 - idx) * bitwidth : (num_values - idx) * bitwidth]
+        for idx in range(num_values)
+    ]
+    block = size_input + num_mult
+    weights = [
+        values[neuron * block + k]
+        for neuron in range(size_output)
+        for k in range(size_input)
+    ]
+    bias = [values[neuron * block + size_input] for neuron in range(size_output)]
+    return LogicArray("".join(reversed(bias))), LogicArray("".join(reversed(weights)))
 
 
 def reconstruct_results(bitwidth: int, result: LogicArray) -> list[int]:
@@ -93,13 +113,14 @@ async def linear_tb(
 
     await ClockCycles(dut.CLK_SYS, 4)
     assert dut.DATA_VALID.value == 1
+    bias, weights = read_param_rom(dut, bitwidth, size_input, size_output, num_mult)
     if expected_in:
         expected = expected_in
     else:
         expected = model_linear_layer(
             bitwidth=bitwidth,
-            bias=dut.BIAS.value,
-            weights=dut.WEIGHTS.value,
+            bias=bias,
+            weights=weights,
             data=data_in,
         )
     for data_batch, expected_batch in zip(data_in, expected):
@@ -125,13 +146,9 @@ async def linear_tb(
         await ClockCycles(dut.CLK_SYS, 8)
         # Check results
         assert num_clocks == size_input * size_output // num_mult + 2
-        if not all_within_tolerance(result=result, expected=expected_batch, tol=0):
-            print(f"data: {data_batch}")
-            print(f"bias: {dut.BIAS.value}")
-            print(f"weights: {dut.WEIGHTS.value}")
-            print(f"result: {result}")
-            print(f"expected: {expected_batch}")
-            assert False
+        assert all_within_tolerance(result=result, expected=expected_batch, tol=0), (
+            f"data {data_batch}, result {result}, expected {expected_batch}"
+        )
     await ClockCycles(dut.CLK_SYS, 4)
 
 
@@ -154,7 +171,7 @@ def test_template(
     cocotb_test_fixture.write(
         {
             "data_in": [[4, 3, 2, 4], [3, 2, 4, 4], [2, 4, 4, 3], [4, 4, 3, 2]],
-            "expected_in": [[4, -1, -6], [-15, -12, -9], [10, 5, 0]],
+            "expected_in": [],
         }
     )
     cocotb_test_fixture.set_top_module_name("LINEAR_ARRAY")
@@ -162,6 +179,7 @@ def test_template(
     cocotb_test_fixture.add_srcs_from_package(linear, "verilog/linear_array.v")
     cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_array.v")
     cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_core.v")
+    cocotb_test_fixture.add_srcs_from_package(bram, "verilog/lutrom_dual_port.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
     cocotb_test_fixture.run(
         params={
@@ -227,6 +245,7 @@ def test_build(
     files_available.sort()
     assert files_available == [
         "linear_array_0.v",
+        "lutrom_dual_port_0_params.v",
         "mac_array.v",
         "mac_core.v",
         "mult_dsp_signed.v",
