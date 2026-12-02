@@ -3,11 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     21.01.2026, 11:21
-// Last Change:     29.11.2026, 15:13:49
+// Last Change:     02.12.2026, 20:46:46
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Precomputed Activation Function (SCALAR) used in DNN
 // Target Devices:  ASIC / FPGA
-// Tool Versions:   1v1
+// Tool Versions:   1v2
 // Processing:      LUT-based processing
 // Dependencies:    None
 //
@@ -29,8 +29,8 @@ module ACT_PRECOMPUTED_SCALAR #(
 );
 
     localparam integer NUM_VALUES = 3;
-    localparam signed [(NUM_VALUES-1)*BITWIDTH_IN-1:0] VALUES_X = { 4'sd4, -4'sd6 };
-    localparam signed [NUM_VALUES*BITWIDTH_OUT-1:0] VALUES_Y = { 4'sd1, 4'sd0, -4'sd1 };
+    localparam signed [(NUM_VALUES-1)*BITWIDTH_IN-1:0] VALUES_X = { {(BITWIDTH_IN-3){1'b0}}, 3'b100, {(BITWIDTH_IN-3){1'b1}}, {3'b010}};
+    localparam signed [NUM_VALUES*BITWIDTH_OUT-1:0] VALUES_Y = { {(BITWIDTH_OUT-1){1'b0}}, 1'b1, {BITWIDTH_OUT{1'b0}}, {BITWIDTH_OUT{1'b1}}};
 
     integer i, k;
     reg found;

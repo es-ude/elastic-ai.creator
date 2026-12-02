@@ -3,11 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     17.02.2023 23:08:27
-// Last Change:     29.11.2026, 15:33:07
+// Last Change:     02.12.2026, 20:46:46
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Template for building a dual-port B(lock)RAM on device
 // Target Devices:  ASIC / FPGA
-// Tool Versions:   1v0
+// Tool Versions:   1v1
 // Processing:      Data applied on posedge CLK_RAM, handling to BRAM on negedge CLK_RAM
 // Dependencies:    DATA_FILE is optional
 //
@@ -42,7 +42,6 @@ module BRAM_DUAL#(
         end
     end
     
-    integer i0; 
     always @(posedge CLK_RAM) begin
         if(EN) begin
             if(WE_A) begin
