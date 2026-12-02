@@ -6,12 +6,12 @@ This page gives an overview of the number formats and layers of
 
 ## Number formats
 
-| Number format                       | Package          | Quantization                                                                                                                                                                                                                                            | Layers               | Hardware export      |
-|-------------------------------------|------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------|----------------------|
-| Fixed-point (FxP)                   | `nn.fixed_point` | One signed format, given by `total_bits` and `frac_bits`. Values are clamped and rounded half up. `HardSigmoid`, `LeakyReLU`, `LeakyReLU2`, `PReLU` and `PReLU2` round down, as their hardware does. The gradient passes straight through the rounding. | yes                  | VHDL, partly Verilog |
-| Integer-only                        | `nn.integer`     | Scale and zero point per quantized tensor, with `quant_bits` bits. Symmetric or asymmetric, signed or unsigned (`QParams`). After `precompute()`, `int_forward` computes with integers.                                                                 | yes                  | VHDL                 |
-| Integer-only, mixed precision (MPQ) | `nn.integer.MPQ` | Like integer-only. A layer either takes over the input parameters of the previous layer (`inheritance`) or requantizes to its own (`requantizer`).                                                                                                      | yes (subset)         | VHDL                 |
-| Binary                              | `nn.binary`      | Values are -1 or +1 (sign, 0 gives +1). The gradient passes for inputs in [-1, 1].                                                                                                                                                                      | math operations only | none                 |
+| Number format                       | Package          | Quantization                                                                                                                                                                                                                                            | Layers               | Hardware export  |
+|-------------------------------------|------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------|------------------|
+| Fixed-point (FxP)                   | `nn.fixed_point` | One signed format, given by `total_bits` and `frac_bits`. Values are clamped and rounded half up. `HardSigmoid`, `LeakyReLU`, `LeakyReLU2`, `PReLU` and `PReLU2` round down, as their hardware does. The gradient passes straight through the rounding. | yes                  | VHDL, Verilog    |
+| Integer-only                        | `nn.integer`     | Scale and zero point per quantized tensor, with `quant_bits` bits. Symmetric or asymmetric, signed or unsigned (`QParams`). After `precompute()`, `int_forward` computes with integers.                                                                 | yes                  | VHDL             |
+| Integer-only, mixed precision (MPQ) | `nn.integer.MPQ` | Like integer-only. A layer either takes over the input parameters of the previous layer (`inheritance`) or requantizes to its own (`requantizer`).                                                                                                      | yes (subset)         | VHDL             |
+| Binary                              | `nn.binary`      | Values are -1 or +1 (sign, 0 gives +1). The gradient passes for inputs in [-1, 1].                                                                                                                                                                      | math operations only | none             |
 
 `nn.binary` has no layers of its own. Its `MathOperations` can be passed to the
 layers in [`base_modules`](base_modules) which accept an `operations` or
@@ -45,78 +45,82 @@ How to read the tables:
 | Linear + BatchNorm1d          | `BatchNormedLinear`: VHDL, Verilog | –                                       | –                         |
 | Conv1d                        | `Conv1d`: VHDL, Verilog            | `Conv1d` (`conv1d`): VHDL               | –                         |
 | Conv1d + BatchNorm1d          | `BatchNormedConv1d`: VHDL, Verilog | `Conv1dBN` (`conv1dbn`): VHDL           | –                         |
+| Conv2d                        | `Conv2d`: software only            | –                                       | –                         |
 | DepthwiseConv1d               | –                                  | `DepthConv1d` (`depthconv1d`): VHDL     | –                         |
 | PointwiseConv1d + BatchNorm1d | –                                  | `PointConv1dBN` (`pointconv1dbn`): VHDL | –                         |
 | SeparableConv1d + BatchNorm1d | –                                  | `SepConv1dBN` (`sepconv1dbn`): VHDL     | –                         |
 
 ### Pooling and normalization layers
+For FxP, the BatchNorm1d are already folded into the Linear and Convolution layers.
 
-| Layer                 | FxP                       | Integer-only                                        | Integer-only MPQ                                    |
-|-----------------------|---------------------------|-----------------------------------------------------|-----------------------------------------------------|
-| MaxPool1d             | `MaxPooling1d`: Verilog   | `MaxPooling1d` (`maxpooling`): VHDL                 | –                                                   |
-| AvgPool1d (global)    | `AvgPooling1d`: Verilog   | `AVGPooling1d` (`avgpooling1d`): VHDL               | –                                                   |
-| AvgPool1d + Flatten   | –                         | `AVGPooling1dFlatten` (`avgpooling1dflatten`): VHDL | `AVGPooling1dFlatten` (`avgpooling1dflatten`): VHDL |
-| Flatten               | `Flatten1d`: Verilog      | –                                                   | –                                                   |
-| ArgMax (output stage) | `ArgMax`: Verilog         | –                                                   | –                                                   |
-| BatchNorm1d           | –                         | `BatchNorm1d` (`batchnorm1d`): VHDL                 | `BatchNorm1d` (`batchnorm1d`): VHDL                 |
-| LayerNorm1d           | –                         | `LayerNorm1d` (`layernorm1d`): software only        | –                                                   |
+| Layer                 | FxP                           | Integer-only                                        | Integer-only MPQ                                    |
+|-----------------------|-------------------------------|-----------------------------------------------------|-----------------------------------------------------|
+| MaxPool1d             | `MaxPooling1d`: Verilog       | `MaxPooling1d` (`maxpooling`): VHDL                 | –                                                   |
+| MaxPool2d             | `MaxPooling2d`: software only | –                                                   | –                                                   |
+| AvgPool1d (global)    | `AvgPooling1d`: Verilog       | `AVGPooling1d` (`avgpooling1d`): VHDL               | –                                                   |
+| AvgPool1d + Flatten   | –                             | `AVGPooling1dFlatten` (`avgpooling1dflatten`): VHDL | `AVGPooling1dFlatten` (`avgpooling1dflatten`): VHDL |
+| Flatten               | `Flatten1d`: Verilog          | –                                                   | –                                                   |
+| ArgMax (output stage) | `ArgMax`: Verilog             | –                                                   | –                                                   |
+| BatchNorm1d           | –                             | `BatchNorm1d` (`batchnorm1d`): VHDL                 | `BatchNorm1d` (`batchnorm1d`): VHDL                 |
+| LayerNorm1d           | –                             | `LayerNorm1d` (`layernorm1d`): software only        | –                                                   |
 
 ### Activation functions
 
-| Layer | FxP | Integer-only | Integer-only MPQ |
-|---|---|---|---|
-| ReLU | `ReLU`: VHDL, Verilog | `ReLU` (`relu`): VHDL | `ReLU` (`relu`): VHDL |
-| LeakyReLU | `LeakyReLU`: VHDL, Verilog | – | – |
-| LeakyReLU2 (slope as power of two) | `LeakyReLU2`: VHDL, Verilog | – | – |
-| PReLU | `PReLU`: VHDL, Verilog | – | – |
-| PReLU2 (slope as power of two) | `PReLU2`: VHDL, Verilog | – | – |
-| HardTanh | `HardTanh`: VHDL, Verilog | `HardTanh` (`hardtanh`): VHDL | – |
-| HardSigmoid | `HardSigmoid`: VHDL, Verilog | `HardSigmoid` (`hardsigmoid`): VHDL | – |
-| Sigmoid (precomputed) | `Sigmoid`: VHDL, Verilog | – | – |
-| Tanh (precomputed) | `Tanh`: VHDL, Verilog | – | – |
-| SiLU (precomputed) | `SiLU`: VHDL, Verilog | – | – |
-| AdaptableSiLU (precomputed) | `AdaptableSiLU`: VHDL, Verilog | – | – |
-| Softmax (look-up table) | `Softmax`: Verilog | `SoftmaxLUT` (`softmax`): VHDL | `SoftmaxLUT` (`softmax`): VHDL |
+| Layer                              | FxP                            | Integer-only                        | Integer-only MPQ               |
+|------------------------------------|--------------------------------|-------------------------------------|--------------------------------|
+| ReLU                               | `ReLU`: VHDL, Verilog          | `ReLU` (`relu`): VHDL               | `ReLU` (`relu`): VHDL          |
+| LeakyReLU                          | `LeakyReLU`: VHDL, Verilog     | –                                   | –                              |
+| LeakyReLU2 (slope as power of two) | `LeakyReLU2`: VHDL, Verilog    | –                                   | –                              |
+| PReLU                              | `PReLU`: VHDL, Verilog         | –                                   | –                              |
+| PReLU2 (slope as power of two)     | `PReLU2`: VHDL, Verilog        | –                                   | –                              |
+| HardTanh                           | `HardTanh`: VHDL, Verilog      | `HardTanh` (`hardtanh`): VHDL       | –                              |
+| HardSigmoid                        | `HardSigmoid`: VHDL, Verilog   | `HardSigmoid` (`hardsigmoid`): VHDL | –                              |
+| Sigmoid (precomputed)              | `Sigmoid`: VHDL, Verilog       | –                                   | –                              |
+| Tanh (precomputed)                 | `Tanh`: VHDL, Verilog          | –                                   | –                              |
+| SiLU (precomputed)                 | `SiLU`: VHDL, Verilog          | –                                   | –                              |
+| AdaptableSiLU (precomputed)        | `AdaptableSiLU`: VHDL, Verilog | –                                   | –                              |
+| Softmax (look-up table)            | `Softmax`: Verilog             | `SoftmaxLUT` (`softmax`): VHDL      | `SoftmaxLUT` (`softmax`): VHDL |
 
 ### Arithmetic operations
+For FxP, the `MathOperation` class includes these operations.
 
-| Layer | FxP | Integer-only | Integer-only MPQ |
-|---|---|---|---|
-| Addition | – | `Addition` (`addition`): VHDL | `Addition` (`addition`): VHDL |
-| Concatenate | – | `Concatenate` (`concatenate`): VHDL | – |
-| Element-wise product | – | `HadamardProduct` (`hadamardproduct`): VHDL | – |
-| Matrix multiplication | – | `MatrixMulti` (`matrixmulti`): VHDL | `MatrixMulti` (`matrixmulti`): VHDL |
+| Layer                 | FxP | Integer-only                                | Integer-only MPQ                    |
+|-----------------------|-----|---------------------------------------------|-------------------------------------|
+| Addition              | –   | `Addition` (`addition`): VHDL               | `Addition` (`addition`): VHDL       |
+| Concatenate           | –   | `Concatenate` (`concatenate`): VHDL         | –                                   |
+| Element-wise product  | –   | `HadamardProduct` (`hadamardproduct`): VHDL | –                                   |
+| Matrix multiplication | –   | `MatrixMulti` (`matrixmulti`): VHDL         | `MatrixMulti` (`matrixmulti`): VHDL |
 
 ### Recurrent layers
 
-| Layer | FxP | Integer-only | Integer-only MPQ |
-|---|---|---|---|
-| LSTM cell | – | `LSTMCell` (`lstmcell`): VHDL | – |
-| LSTM network | `LSTMNetwork` with `FixedPointLSTMWithHardActivations`, from `nn.fixed_point.lstm.layer`: VHDL | – | – |
-| GRU cell | – | `GRUCell` (`grucell`): software only | – |
-| RNN layer | – | `RNNLayer` (`rnnlayer`): VHDL | – |
-| Stacked RNN | – | `StackedRNN` (`stackedrnn`): VHDL | – |
+| Layer        | FxP                                                                                            | Integer-only                         | Integer-only MPQ |
+|--------------|------------------------------------------------------------------------------------------------|--------------------------------------|------------------|
+| LSTM cell    | –                                                                                              | `LSTMCell` (`lstmcell`): VHDL        | –                |
+| LSTM network | `LSTMNetwork` with `FixedPointLSTMWithHardActivations`, from `nn.fixed_point.lstm.layer`: VHDL | –                                    | –                |
+| GRU cell     | –                                                                                              | `GRUCell` (`grucell`): software only | –                |
+| RNN layer    | –                                                                                              | `RNNLayer` (`rnnlayer`): VHDL        | –                |
+| Stacked RNN  | –                                                                                              | `StackedRNN` (`stackedrnn`): VHDL    | –                |
 
 ### Attention and transformer blocks
 
-| Layer | FxP | Integer-only | Integer-only MPQ |
-|---|---|---|---|
-| Scaled dot-product attention | – | `ScaledDotProductAttention` (`scaleddotproductattention`): VHDL | `ScaledDotProductAttention` (`scaleddotproductattention`): VHDL |
-| Multi-head attention | – | `MultiHeadAttention` (`mha`): VHDL | `MultiHeadAttention` (`mha`): VHDL |
-| Feed-forward network | – | `FeedForwardNetwork` (`ffn`): VHDL | `FeedForwardNetwork` (`ffn`): VHDL |
-| Feed-forward network (fused) | – | `FusedFeedForwardNetwork` (`fusedffn`): VHDL | – |
-| Residual block | – | `ResidualBlock` (`residualblock`): VHDL | – |
-| Separable residual block | – | `SepResidualBlock` (`sepresidualblock`): VHDL | – |
-| Separable residual block (fused) | – | `SepResidualBlock` (`fusedsepresidualblock`): VHDL | – |
-| Encoder layer | – | `EncoderLayer` (`encoderlayer`): VHDL | `EncoderLayer` (`encoderlayer`): VHDL |
-| Encoder | – | `Encoder` (`encoder`): software only | `Encoder` (`encoder`): software only |
+| Layer                            | FxP | Integer-only                                                    | Integer-only MPQ                                                |
+|----------------------------------|-----|-----------------------------------------------------------------|-----------------------------------------------------------------|
+| Scaled dot-product attention     | –   | `ScaledDotProductAttention` (`scaleddotproductattention`): VHDL | `ScaledDotProductAttention` (`scaleddotproductattention`): VHDL |
+| Multi-head attention             | –   | `MultiHeadAttention` (`mha`): VHDL                              | `MultiHeadAttention` (`mha`): VHDL                              |
+| Feed-forward network             | –   | `FeedForwardNetwork` (`ffn`): VHDL                              | `FeedForwardNetwork` (`ffn`): VHDL                              |
+| Feed-forward network (fused)     | –   | `FusedFeedForwardNetwork` (`fusedffn`): VHDL                    | –                                                               |
+| Residual block                   | –   | `ResidualBlock` (`residualblock`): VHDL                         | –                                                               |
+| Separable residual block         | –   | `SepResidualBlock` (`sepresidualblock`): VHDL                   | –                                                               |
+| Separable residual block (fused) | –   | `SepResidualBlock` (`fusedsepresidualblock`): VHDL              | –                                                               |
+| Encoder layer                    | –   | `EncoderLayer` (`encoderlayer`): VHDL                           | `EncoderLayer` (`encoderlayer`): VHDL                           |
+| Encoder                          | –   | `Encoder` (`encoder`): software only                            | `Encoder` (`encoder`): software only                            |
 
 ### Containers
 
-| Layer | FxP | Integer-only | Integer-only MPQ |
-|---|---|---|---|
+| Layer      | FxP                                                                                             | Integer-only                      | Integer-only MPQ                  |
+|------------|-------------------------------------------------------------------------------------------------|-----------------------------------|-----------------------------------|
 | Sequential | `Sequential`, from `elasticai.creator.nn`: VHDL; Verilog without connections between the layers | `Sequential` (`sequential`): VHDL | `Sequential` (`sequential`): VHDL |
-| Identity | `BufferedIdentity`, `BufferlessIdentity`, from `elasticai.creator.nn`: VHDL | – | – |
+| Identity   | `BufferedIdentity`, `BufferlessIdentity`, from `elasticai.creator.nn`: VHDL                     | –                                 | –                                 |
 
 ### Using `Sequential` for hardware
 
@@ -158,7 +162,7 @@ layer above.
 | Plugin                                                                                                                         | Language | Content                                                                                                                                                                                               |
 |--------------------------------------------------------------------------------------------------------------------------------|----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `act_func`                                                                                                                     | Verilog  | Activation functions, including precomputed scalar and look-up table                                                                                                                                  |
-| `linear`                                                                                                                       | Verilog  | Linear layer with the weights as constants (`LINEAR_ARRAY`) or in a BRAM (`LINEAR_BRAM`), both also pipelined, see [Linear layers in Verilog](../../../docs/plugins/linear.md). Fixed-point converter |
+| `linear`                                                                                                                       | Verilog  | Linear layer with the weights as constants (`LINEAR_ARRAY`) or in a BRAM (`LINEAR_BRAM`), both also pipelined, see [Layers in Verilog](../../../docs/plugins/verilog_layers.md). Fixed-point converter |
 | `conv1d`                                                                                                                       | Verilog  | 1D convolution layer with one MAC core (`CONV1D`), also used for `BatchNormedConv1d`                                                                                                                  |
 | `pooling`                                                                                                                      | Verilog  | Combinational max pooling, global average pooling, flatten and ArgMax                                                                                                                                 |
 | `softmax`                                                                                                                      | Verilog  | Softmax with precomputed look-up tables and a multiplier                                                                                                                                              |
