@@ -74,6 +74,7 @@ omit = [
   "tests/*py",
   "src/elasticai/creator/utils/_console_out.py",  # not testable
   "src/elasticai/creator/utils/_run.py",  # not testable
+  "src/elasticai/creator_plugins/*/utils.py",  # covered by the plugin builds in the simulation tests
 ]
 source = ["src/elasticai/creator", "src/elasticai/creator_plugins"]
 command_line = "-m pytest -m 'not (simulation or slow or hardware or ghdl)'"
