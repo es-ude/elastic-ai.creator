@@ -147,7 +147,7 @@ class Conv1dDesign(Design, Conv1dDesignProtocol):
             )
         )
         load_and_plugin(
-            type="conv1d",
+            type="conv1d_array",
             id=self.name,
             params={
                 "BITWIDTH": self._total_bits,

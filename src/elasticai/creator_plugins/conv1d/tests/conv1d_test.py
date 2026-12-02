@@ -197,7 +197,7 @@ TEMPLATE_BIAS = [3, 2, 1]
 
 @pytest.mark.simulation
 def test_template(cocotb_test_fixture: CocotbTestFixture) -> None:
-    """The template with the parameters, weights and bias which conv1d.v contains."""
+    """The template with the parameters, weights and bias which conv1d_array.v contains."""
     bitwidth, ch_in, ch_out, kernel_size, length = 8, 2, len(TEMPLATE_BIAS), 2, 6
     weights = [
         [row[c * kernel_size : (c + 1) * kernel_size] for c in range(ch_in)]
@@ -218,9 +218,9 @@ def test_template(cocotb_test_fixture: CocotbTestFixture) -> None:
             ),
         }
     )
-    cocotb_test_fixture.set_top_module_name("CONV1D")
+    cocotb_test_fixture.set_top_module_name("CONV1D_ARRAY")
     cocotb_test_fixture.clear_srcs()
-    cocotb_test_fixture.add_srcs_from_package(conv1d, "verilog/conv1d.v")
+    cocotb_test_fixture.add_srcs_from_package(conv1d, "verilog/conv1d_array.v")
     cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_core.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
     cocotb_test_fixture.run(params={}, defines={})
@@ -251,7 +251,7 @@ def build_and_run(
             bits_scale_dout=scale,
         )
     load_and_plugin(
-        type="conv1d",
+        type="conv1d_array",
         id="0",
         params=oversize
         | {
@@ -273,7 +273,7 @@ def build_and_run(
         path2save=build_dir,
     )
     assert sorted(file.name for file in build_dir.glob("*.v")) == [
-        "conv1d_0.v",
+        "conv1d_array_0.v",
         "mac_core.v",
         "mult_dsp_signed.v",
     ]
@@ -291,7 +291,7 @@ def build_and_run(
             ),
         }
     )
-    fixture.set_top_module_name("CONV1D_0")
+    fixture.set_top_module_name("CONV1D_ARRAY_0")
     fixture.clear_srcs()
     fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
     fixture.run(params={}, defines={})
@@ -426,7 +426,7 @@ def test_codesign(
             ),
         }
     )
-    cocotb_test_fixture.set_top_module_name("CONV1D_1")
+    cocotb_test_fixture.set_top_module_name("CONV1D_ARRAY_1")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
     cocotb_test_fixture.run(params={}, defines={})

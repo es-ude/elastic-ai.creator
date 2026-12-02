@@ -54,10 +54,10 @@ def check_parameters(params: Mapping[str, object]) -> None:
 
 
 @type_handler_iterable()
-def conv1d(impl: DataGraph, _: Registry) -> Iterable[Code]:
+def conv1d_array(impl: DataGraph, _: Registry) -> Iterable[Code]:
     check_parameters(impl.attributes)
     package_path = "elasticai.creator_plugins.conv1d"
-    path2file = "verilog/conv1d.v"
+    path2file = "verilog/conv1d_array.v"
 
     director = TemplateDirector()
     for name in _PARAMETERS:
