@@ -76,7 +76,7 @@ How to read the tables:
 | Tanh (precomputed) | `Tanh`: VHDL, Verilog | – | – |
 | SiLU (precomputed) | `SiLU`: VHDL, Verilog | – | – |
 | AdaptableSiLU (precomputed) | `AdaptableSiLU`: VHDL, Verilog | – | – |
-| Softmax (look-up table) | – | `SoftmaxLUT` (`softmax`): VHDL | `SoftmaxLUT` (`softmax`): VHDL |
+| Softmax (look-up table) | `Softmax`: Verilog | `SoftmaxLUT` (`softmax`): VHDL | `SoftmaxLUT` (`softmax`): VHDL |
 
 ### Arithmetic operations
 
@@ -161,6 +161,7 @@ layer above.
 | `linear`                                                                                                                       | Verilog  | Linear layer with the weights as constants (`LINEAR_ARRAY`) or in a BRAM (`LINEAR_BRAM`), both also pipelined, see [Linear layers in Verilog](../../../docs/plugins/linear.md). Fixed-point converter |
 | `conv1d`                                                                                                                       | Verilog  | 1D convolution layer with one MAC core (`CONV1D`), also used for `BatchNormedConv1d`                                                                                                                  |
 | `pooling`                                                                                                                      | Verilog  | Combinational max pooling, global average pooling, flatten and ArgMax                                                                                                                                 |
+| `softmax`                                                                                                                      | Verilog  | Softmax with precomputed look-up tables and a multiplier                                                                                                                                              |
 | `mac`, `mac_delta`                                                                                                             | Verilog  | Multiply-accumulate operators for arrays and BRAM, `mac_delta` with delta-compressed weights                                                                                                          |
 | `multipliers`                                                                                                                  | Verilog  | DSP, LUT, Booth and Dadda multipliers                                                                                                                                                                 |
 | `adders`                                                                                                                       | Verilog  | Half, full and ripple-carry adders                                                                                                                                                                    |
@@ -186,6 +187,8 @@ layer above.
 - **Pooling layers:** `MaxPooling1d`, `AvgPooling1d`, `Flatten1d` and `ArgMax`
   only have a Verilog export. `ArgMax` is only meant after a `Linear`, not for
   the output of a `Conv1d`.
+- **FxP `Softmax`:** only has a Verilog export. The output is rounded down.
+  `exp_frac_bits` and `recip_addr_bits` set the size of the tables.
 - **FxP parameter export:** `Linear`, `BatchNormedLinear`, `Conv1d` and
   `BatchNormedConv1d` quantize weights and bias before the export.
   `FixedPointLSTMWithHardActivations` and `PReLU` cut their parameters towards
