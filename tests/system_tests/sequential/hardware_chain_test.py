@@ -215,7 +215,11 @@ def build_chain_top(build_dir: Path, model: Sequential) -> str:
 
     for index, layer in enumerate(model):
         kind = type(layer).__name__.lower()
-        [source] = (build_dir / f"{kind}_{counters[kind]}").glob("*.v")
+        [source] = [
+            file
+            for file in (build_dir / f"{kind}_{counters[kind]}").glob("*.v")
+            if not file.name.startswith("lutrom_")
+        ]
         counters[kind] += 1
         [module] = re.findall(r"^\s*module\s+(\w+)", source.read_text(), re.MULTILINE)
 

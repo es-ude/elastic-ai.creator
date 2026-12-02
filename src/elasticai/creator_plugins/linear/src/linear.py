@@ -10,7 +10,6 @@ from elasticai.creator.ir2verilog import (
     type_handler_iterable,
 )
 
-_template = None
 # Without BITS_OVERSIZE the accumulator is sized for the worst case.
 _DEFAULTS = {"BITS_OVERSIZE": "$clog2(SIZE_INPUT + 1)"}
 
@@ -37,31 +36,34 @@ def _check_bram_num_mult(impl: DataGraph) -> None:
 
 @type_handler_iterable()
 def linear_array(impl: DataGraph, _: Registry) -> Iterable[Code]:
+    """Weights and bias are read from the LUTROM_DUAL module ROM_MODULE.
+
+    Without ROM_MODULE the template name LUTROM_DUAL is kept.
+    """
     _check_num_mult(impl)
     package_path = "elasticai.creator_plugins.linear"
     path2file = "verilog/linear_array.v"
-    global _template
-    if _template is None:
-        _template = (
-            TemplateDirector()
-            .parameter("BITWIDTH")
-            .parameter("NUM_MULT")
-            .parameter("BITS_SCALE_BIAS")
-            .parameter("BITS_SCALE_DOUT")
-            .parameter("SIZE_INPUT")
-            .parameter("SIZE_OUTPUT")
-            .localparam("BITS_OVERSIZE")
-            .localparam("BIAS")
-            .localparam("WEIGHTS")
-            .add_module_name()
-            .set_prototype("\n".join(read_text(package_path, path2file)))
-            .build()
+    template = (
+        TemplateDirector()
+        .parameter("BITWIDTH")
+        .parameter("NUM_MULT")
+        .parameter("BITS_SCALE_BIAS")
+        .parameter("BITS_SCALE_DOUT")
+        .parameter("SIZE_INPUT")
+        .parameter("SIZE_OUTPUT")
+        .localparam("BITS_OVERSIZE")
+        .replace_instance_name(
+            "LUTROM_DUAL", str(impl.attributes.get("ROM_MODULE", "LUTROM_DUAL"))
         )
+        .add_module_name()
+        .set_prototype("\n".join(read_text(package_path, path2file)))
+        .build()
+    )
     code = list()
     code.append(
         (
             impl.name,
-            _template.substitute(
+            template.substitute(
                 module_name=impl.attributes["name"].upper(),
                 date_copy_created=datetime.now().strftime("%m/%d/%Y, %H:%M:%S"),
                 **(_DEFAULTS | dict(impl.attributes)),

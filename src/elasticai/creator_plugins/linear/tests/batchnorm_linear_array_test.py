@@ -15,7 +15,7 @@ from elasticai.creator.testing import (
     error_count_outside_tolerance,
 )
 
-from .linear_array_test import model_linear_layer, reconstruct_results
+from .linear_array_test import model_linear_layer, read_param_rom, reconstruct_results
 
 
 @cocotb.test()
@@ -56,10 +56,11 @@ async def batchnorm_linear_tb(
     if expected_in:
         expected = expected_in
     else:
+        bias, weights = read_param_rom(dut, bitwidth, size_input, size_output, num_mult)
         expected = model_linear_layer(
             bitwidth=bitwidth,
-            bias=dut.BIAS.value,
-            weights=dut.WEIGHTS.value,
+            bias=bias,
+            weights=weights,
             data=data_in,
         )
     wrong_cases = 0
@@ -91,10 +92,6 @@ async def batchnorm_linear_tb(
             result=result, expected=expected_batch, tol=0
         )
         wrong_cases += cnt
-        if cnt and False:
-            print(f"#mismatches: {cnt}")
-            print(f"result: {result}")
-            print(f"expected: {expected_batch}")
     await ClockCycles(dut.CLK_SYS, 4)
     assert wrong_cases == 0
 
@@ -148,6 +145,7 @@ def test_codesign(
     files_available.sort()
     assert files_available == [
         "linear_array_1.v",
+        "lutrom_dual_port_1_params.v",
         "mac_array.v",
         "mac_core.v",
         "mult_dsp_signed.v",

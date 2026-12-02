@@ -68,6 +68,40 @@ def build_parameter_memory(
     return words
 
 
+def _verilog_values(array: str) -> list[str]:
+    """Values of a Verilog concatenation, the value at the LSB first."""
+    content = array.strip().removeprefix("{").removesuffix("}")
+    return [value.strip() for value in reversed(content.split(",")) if value.strip()]
+
+
+def parameter_rom_content(
+    weights: str,
+    bias: str,
+    bitwidth: int,
+    size_input: int,
+    size_output: int,
+    num_mult: int,
+) -> str:
+    """LUTROM_DATA of LINEAR_ARRAY from WEIGHTS and BIAS as Verilog concatenations.
+
+    The values are sorted as in build_parameter_memory: per neuron its weights,
+    its bias and num_mult - 1 zeros. Missing values at the MSB side are 0, as
+    for a too short constant in Verilog.
+    """
+    zero = f"{bitwidth}'d0"
+
+    def padded(values: list[str], size: int) -> list[str]:
+        return (values + [zero] * size)[:size]
+
+    weight_values = padded(_verilog_values(weights), size_input * size_output)
+    bias_values = padded(_verilog_values(bias), size_output)
+    memory: list[str] = []
+    for neuron in range(size_output):
+        memory += weight_values[neuron * size_input : (neuron + 1) * size_input]
+        memory += [bias_values[neuron]] + [zero] * (num_mult - 1)
+    return "{ " + ", ".join(reversed(memory)) + " }"
+
+
 def load_and_plugin(
     type: str,
     id: str,
@@ -78,11 +112,44 @@ def load_and_plugin(
 ) -> None:
     """Writes a linear module and the modules it instantiates.
 
+    For linear_array weights and bias go into the LUTROM_DUAL module
+    lutrom_dual_port_<id>_params, which is written to path2save. The layout is
+    the one of build_parameter_memory. Port A reads NUM_MULT weights per cycle,
+    port B the bias of the current neuron.
+
     :param path2shared: Folder for the instantiated modules, which are the same
         for all linear layers (default: path2save)
     """
     shared_dir = path2save if path2shared is None else path2shared
 
+    if type == "linear_array":
+        rom_id = f"{id}_params"
+        _load_and_plugin(
+            type="lutrom_dual_port",
+            id=rom_id,
+            params={
+                "BITWIDTH": params["BITWIDTH"],
+                "ROMWIDTH": (params["SIZE_INPUT"] + params["NUM_MULT"])
+                * params["SIZE_OUTPUT"],
+                "NUM_PARALLEL_A": params["NUM_MULT"],
+                "ALIGNED_A": 1,
+                "NUM_PARALLEL_B": 1,
+                "ALIGNED_B": 0,
+                "LUTROM_DATA": parameter_rom_content(
+                    weights=params["WEIGHTS"],
+                    bias=params["BIAS"],
+                    bitwidth=params["BITWIDTH"],
+                    size_input=params["SIZE_INPUT"],
+                    size_output=params["SIZE_OUTPUT"],
+                    num_mult=params["NUM_MULT"],
+                ),
+            },
+            packages=["bram"],
+            path2save=path2save,
+        )
+        params = {k: v for k, v in params.items() if k not in ("WEIGHTS", "BIAS")} | {
+            "ROM_MODULE": f"lutrom_dual_port_{rom_id}".upper()
+        }
     _load_and_plugin(
         type=type, id=id, params=params, packages=packages, path2save=path2save
     )
