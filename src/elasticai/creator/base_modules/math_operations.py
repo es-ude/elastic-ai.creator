@@ -25,6 +25,8 @@ class Add(Protocol):
 
 
 class Mul(Protocol):
+    """Element-wise multiplication, also known as Hadamard product"""
+
     @abstractmethod
     def mul(self, a: Tensor, b: Tensor) -> Tensor: ...
 
