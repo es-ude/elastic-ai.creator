@@ -23,6 +23,8 @@ def lutrom_single_port(impl: DataGraph, _: Registry) -> Iterable[Code]:
             TemplateDirector()
             .parameter("BITWIDTH")
             .parameter("ROMWIDTH")
+            .parameter("NUM_PARALLEL")
+            .parameter("ALIGNED")
             .localparam("LUTROM_DATA")
             .add_module_name()
             .set_prototype("\n".join(read_text(package_path, path2file)))
@@ -35,7 +37,7 @@ def lutrom_single_port(impl: DataGraph, _: Registry) -> Iterable[Code]:
             _template.substitute(
                 module_name=impl.attributes["name"].upper(),
                 date_copy_created=datetime.now().strftime("%m/%d/%Y, %H:%M:%S"),
-                **impl.attributes,
+                **({"NUM_PARALLEL": 1, "ALIGNED": 0} | dict(impl.attributes)),
             ),
         )
     )
