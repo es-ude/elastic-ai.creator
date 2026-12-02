@@ -47,7 +47,6 @@ def test_sliding_window(
     num_steps = len(expected_output)
 
     stride = (input_width) // num_steps
-    print(stride)
     cocotb_test_fixture.run(
         params=dict(INPUT_WIDTH=input_width, OUTPUT_WIDTH=output_width, STRIDE=stride),
         defines={},

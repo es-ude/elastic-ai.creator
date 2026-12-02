@@ -49,9 +49,6 @@ async def precomputed_func(
         await Timer(2, unit="step")
         xoutput.append(dut.Q.value.to_signed())
     if not xoutput == check:
-        print("xin: ", xinput)
-        print("xout: ", xoutput)
-        print("ref: ", check)
         plot_data(din=xinput, dout=xoutput, xref=check)
     assert xoutput == check
     assert xinput == input

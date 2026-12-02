@@ -87,18 +87,7 @@ async def mac_tb(
         )
         dt = int((t1 - t0) / period_clk)
         assert dt == ceil(num_params / num_mult) + 1
-        if result != check:
-            print("\n")
-            print(bias0)
-            print(data0)
-            print(gain0)
-            print(
-                check,
-                dut.MAC_UNIT.mac_out.value.to_signed(),
-                dut.OUT_DATA.value.to_signed(),
-                result,
-            )
-        assert result == check
+        assert result == check, f"bias {bias0}, data {data0}, weights {gain0}"
 
 
 @pytest.mark.simulation

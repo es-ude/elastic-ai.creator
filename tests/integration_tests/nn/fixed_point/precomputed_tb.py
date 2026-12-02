@@ -24,10 +24,6 @@ async def precomputed_test(dut):
             await RisingEdge(dut.clock)
 
         chck.append(dut.y.value.to_signed() in [ref_out - 1, ref_out, ref_out + 1])
-        if not chck[-1]:
-            print(
-                f"x={dut.x.value.to_signed()} -> y_pred={dut.y.value.to_signed()}, y_true={ref_out}"
-            )
 
         for _ in range(2):
             await RisingEdge(dut.clock)

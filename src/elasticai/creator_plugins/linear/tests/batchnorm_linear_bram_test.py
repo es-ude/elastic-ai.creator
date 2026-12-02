@@ -83,10 +83,6 @@ async def batchnorm_linear_bram_tb(
             result=result, expected=expected_batch, tol=0
         )
         wrong_cases += cnt
-        if cnt and False:
-            print(f"#mismatches: {cnt}")
-            print(f"result: {result}")
-            print(f"expected: {expected_batch}")
     await ClockCycles(dut.CLK_SYS, 4)
     assert wrong_cases == 0
 

@@ -40,11 +40,7 @@ async def check_transfer_function(dut, total_bits: int, frac_bits: int, scaling:
         dut.A.value = val
         await Timer(2, unit="step")
         xoutput.append(dut.Q.value.to_signed() * config.minimum_step_as_rational)
-    if not xoutput == xcheck:
-        print("xinput:", xfloat)
-        print("xoutput:", xoutput)
-        print("xcheck:", xcheck)
-    assert xoutput == xcheck
+    assert xoutput == xcheck, f"input {xfloat}"
 
 
 @pytest.mark.simulation
