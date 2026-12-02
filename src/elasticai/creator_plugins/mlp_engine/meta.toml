@@ -1,0 +1,8 @@
+[[plugins]]
+name = "mlp_engine"
+version = "0.1"
+api_version = "0.1"
+target_runtime = "verilog"
+target_platform = "FPGA"
+generated = ["mlp_engine_array", "mlp_engine_bram"]
+static_files = []
