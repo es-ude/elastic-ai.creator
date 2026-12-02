@@ -3,6 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     21.01.2026, 11:21
+// Last Change:     10.11.2026, 23:41:05
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Precomputed Activation Function used in DNN
 // Target Devices:  ASIC / FPGA

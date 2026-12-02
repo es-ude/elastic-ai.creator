@@ -3,7 +3,7 @@
 // Engineer:        AE
 // 
 // Create Date:     12.07.2026 18:15:33
-// Last Change:     29.11.2026, 16:37:01
+// Last Change:     29.11.2026, 16:11:48
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Multiply-Accumulate Operator for Array Processing
 // Target Devices:  FPGA / ASIC (call LUT-based multiplier with custom integration)

@@ -3,7 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     11.08.2023 07:59:57
-// Last Change:     29.11.2026, 14:55:56
+// Last Change:     29.11.2026, 15:09:34
 // Copied on: 	    §{date_copy_created}
 // Module Name:     ReLU-Activation Function for DNN
 // Target Devices:  ASIC / FPGA

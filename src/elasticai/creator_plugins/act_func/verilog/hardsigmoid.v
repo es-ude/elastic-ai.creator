@@ -3,6 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     10.11.2026 16:52:11
+// Last Change:     10.11.2026, 22:57:11
 // Copied on: 	    §{date_copy_created}
 // Module Name:     HardSigmoid-Activation Function for DNN
 // Target Devices:  ASIC / FPGA

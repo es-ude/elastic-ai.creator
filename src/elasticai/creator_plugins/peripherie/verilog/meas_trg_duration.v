@@ -3,6 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     08.01.2024 16:55:01
+// Last Change:     09.06.2026, 21:37:16
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Module for measuring the period of a digital trigger signal
 // Target Devices:  ASIC / FPGA

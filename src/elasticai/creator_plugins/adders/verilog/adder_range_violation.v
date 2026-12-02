@@ -3,6 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     30.07.2025, 14:30:14
+// Last Change:     22.09.2026, 08:31:33
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Adder Range Violation Detector
 // Target Devices:  ASIC / FPGA

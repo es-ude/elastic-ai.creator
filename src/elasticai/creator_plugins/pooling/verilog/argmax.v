@@ -3,7 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     28.11.2026
-// Last Change:     30.11.2026, 15:01:21
+// Last Change:     30.11.2026, 15:10:10
 // Copied on: 	    §{date_copy_created}
 // Module Name:     ArgMax used as output stage of a DNN
 // Target Devices:  ASIC / FPGA

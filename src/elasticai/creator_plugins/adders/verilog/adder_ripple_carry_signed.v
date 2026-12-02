@@ -3,6 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     27.04.2026, 14:31
+// Last Change:     22.09.2026, 08:31:33
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Ripple-Carry Adder, signed
 // Target Devices:  ASIC / FPGA

@@ -3,7 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     28.11.2026
-// Last Change:     30.11.2026, 14:49:41
+// Last Change:     30.11.2026, 15:10:10
 // Copied on: 	    §{date_copy_created}
 // Module Name:     1D Max-Pooling used in DNN
 // Target Devices:  ASIC / FPGA

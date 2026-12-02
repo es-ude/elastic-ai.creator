@@ -3,7 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     24.09.2026, 16:12:34
-// Last Change:     29.11.2026, 15:58:12
+// Last Change:     29.11.2026, 16:11:48
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Template of a linear / fully connected layer (only inference, pipelined)
 // Target Devices:  FPGA

@@ -3,6 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     22.01.2026 10:41:45
+// Last Change:     10.11.2026, 23:41:05
 // Copied on: 	    §{date_copy_created}
 // Module Name:     HardTanh-Activation Function for DNN
 // Target Devices:  ASIC / FPGA

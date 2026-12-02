@@ -3,7 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     28.11.2026, 19:18:28
-// Last Change:     30.11.2026, 12:44:45
+// Last Change:     29.11.2026, 19:54:42
 // Copied on: 	    §{date_copy_created}
 // Module Name:     1D convolution layer (only inference, no padding)
 // Target Devices:  FPGA

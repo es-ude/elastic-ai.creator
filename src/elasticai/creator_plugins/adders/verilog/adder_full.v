@@ -3,6 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     13.11.2020 09:11:26
+// Last Change:     06.05.2026, 13:06:27
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Bitwise Adder module (Full) with Carry-In/Out
 // Target Devices:  ASIC / FPGA
