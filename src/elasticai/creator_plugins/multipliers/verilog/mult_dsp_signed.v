@@ -3,10 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     13.11.2020 09:22:46
+// Last Change:     02.12.2026, 20:46:46
 // Copied on: 	    §{date_copy_created}
 // Module Name:     DSP-based Multiplier for Signed Input
 // Target Devices:  ASIC, FPGA
-// Tool Versions:   1v0
+// Tool Versions:   1v1
 // Description:     DSP-based multiplication with parametrized bitwidth
 // Processing:      Direct processing
 // Dependencies:    Needs pipeline buffer in upper module
