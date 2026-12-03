@@ -3,11 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     15.07.2025 11:47:32
-// Last Change:     22.09.2026, 08:32:00
+// Last Change:     03.12.2026, 21:23:28
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Dadda-optimized Array Multiplier (signed, 8-bit)
 // Target Devices:  ASIC, FPGA
-// Tool Versions:   1v0
+// Tool Versions:   1v1
 // Description:     LUT-based multiplication
 // Processing:      Direct processing
 // Dependencies:    None
@@ -33,7 +33,7 @@ module MULT_SIGNED#(
     wire [13:0] S1, C1;
     wire [9:0] S2, C2;
     wire [11:0] S3, C3;
-    wire [14:0] S4, C4;
+    wire [14:0] S4;
 
     //############################## Step 1: Partial Products ##############################
     //Info: Val[x0][y0] --> x0 = Row, y0 = Column
@@ -99,21 +99,7 @@ module MULT_SIGNED#(
     ADDER_FULL ADD_S3B(C2[9], IN[6][7], IN[7][6],   C3[11], S3[11]);
     
     // Stage 5
-    ADDER_HALF ADD_S40(IN[0][1], IN[1][0],          C4[0], S4[0]);
-    ADDER_FULL ADD_S41(S3[0], IN[2][0], C4[0],      C4[1], S4[1]);
-    ADDER_FULL ADD_S42(C3[0], S3[1], C4[1],         C4[2], S4[2]);
-    ADDER_FULL ADD_S43(C3[1], S3[2], C4[2],         C4[3], S4[3]);
-    ADDER_FULL ADD_S44(C3[2], S3[3], C4[3],         C4[4], S4[4]);
-    ADDER_FULL ADD_S45(C3[3], S3[4], C4[4],         C4[5], S4[5]);
-    ADDER_FULL ADD_S46(C3[4], S3[5], C4[5],         C4[6], S4[6]);
-    ADDER_FULL ADD_S47(C3[5], S3[6], C4[6],         C4[7], S4[7]);
-    ADDER_FULL ADD_S48(C3[6], S3[7], C4[7],         C4[8], S4[8]);
-    ADDER_FULL ADD_S49(C3[7], S3[8], C4[8],         C4[9], S4[9]);
-    ADDER_FULL ADD_S4A(C3[8], S3[9], C4[9],         C4[10], S4[10]);
-    ADDER_FULL ADD_S4B(C3[9], S3[10], C4[10],       C4[11], S4[11]);
-    ADDER_FULL ADD_S4C(C3[10], S3[11], C4[11],      C4[12], S4[12]);
-    ADDER_FULL ADD_S4D(IN[7][7], C3[11], C4[12],    C4[13], S4[13]);
-    ADDER_HALF ADD_S4E(1'd1, C4[13],                C4[14], S4[14]);
+    assign S4 = {1'b1, IN[7][7], C3[10:0], S3[0], IN[0][1]} + {1'b0, C3[11], S3[11:1], IN[2][0], IN[1][0]};
     
     //############################## Step 3: OUTPUT ##############################
     assign Q = {S4[14:0], IN[0][0]};

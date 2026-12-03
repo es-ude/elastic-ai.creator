@@ -3,11 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     13.11.2020 09:22:46
-// Last Change:     22.09.2026, 08:32:00
+// Last Change:     03.12.2026, 21:23:28
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Dadda-optimized Array Multiplier (unsigned, 6-bit)
 // Target Devices:  ASIC, FPGA
-// Tool Versions:   1v0
+// Tool Versions:   1v1
 // Description:     LUT-based multiplication
 // Processing:      Direct processing
 // Dependencies:    None
@@ -32,7 +32,6 @@ module MULT_UNSIGNED#(
     wire [5:0] S00;     wire [5:0] C00;
     wire [5:0] S10;     wire [5:0] C10;
     wire [7:0] S20;     wire [7:0] C20;
-                        wire [8:0] C30;
         
     //############################## Step 1: Partial Products ##############################
     //Info: Val[x0][y0] --> x0 = Row, y0 = Column
@@ -75,12 +74,5 @@ module MULT_UNSIGNED#(
     
     //############################## Step 3: OUTPUT ##############################
     assign Q[0] = IN[0][0];
-    ADDER_HALF ADD_Q1(IN[1][0], IN[0][1],             C30[0], Q[1]);
-    ADDER_FULL ADD_Q2(S20[0], IN[2][0], C30[0],       C30[1], Q[2]);
-    genvar i0;
-    for(i0 = 0; i0 <= DATA_WIDTH; i0=i0+'d1) begin
-        ADDER_FULL ADD_QX(S20[i0+'d1], C20[i0], C30[i0+'d1], C30[i0+'d2], Q[i0+'d3]);
-    end
-    ADDER_FULL ADD_Q11(IN[DATA_WIDTH-'d1][DATA_WIDTH-'d1], C20[DATA_WIDTH+'d1], C30[DATA_WIDTH+'d2], Q[2*DATA_WIDTH-'d1], Q[2*DATA_WIDTH-'d2]);
-    
+    assign Q[2*DATA_WIDTH-'d1:1] = {1'b0, IN[5][5], S20[7:0], IN[1][0]} + {1'b0, C20[7:0], IN[2][0], IN[0][1]};
 endmodule
