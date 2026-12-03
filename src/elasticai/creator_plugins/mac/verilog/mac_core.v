@@ -17,7 +17,9 @@
 // Dependencies:    If you want to have a high-speed version, enable the output pipeline buffer to achieve higher clocks (latency += 1 cycle)
 //
 // State: 	        Works!
-// Improvements:    None
+// Improvements:    Only if timing (fmax) is critical, functionally not needed:
+//                  1) Adder tree instead of linear chain for sum_pipeline (depth log2(NUM_MULT) instead of NUM_MULT-1, useful for NUM_MULT >= 4)
+//                  2) Register after the multipliers (latency += 1 cycle, controlling layers have to consider it)
 // Parameters:      BITWIDTH        --> Bitwidth of input data
 //                  NUM_MULT        --> Number of used multiplier in parallel
 //                  BITS_OVERSIZE   --> Number of bits to oversize the sum unit
