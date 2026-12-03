@@ -40,6 +40,7 @@ async def mult_calculation(dut, bitwidth: int, is_signed: bool):
     input_b = generate_mult_testdata(arith)
 
     arith_mult = int_arithmetic(total_bits=2 * bitwidth, signed=is_signed)
+    num_steps = (bitwidth + 1) // 2 if is_signed else (bitwidth + 2) // 2
     for a, b in zip(input_a, input_b):
         await FallingEdge(dut.CLK)
         dut.A.value = arith.to_twos(a)
@@ -49,7 +50,7 @@ async def mult_calculation(dut, bitwidth: int, is_signed: bool):
         await FallingEdge(dut.CLK)
         dut.START_FLAG.value = 0
 
-        for _ in range(bitwidth):
+        for _ in range(num_steps - 1):
             assert dut.DRDY.value == 0
             await FallingEdge(dut.CLK)
         assert dut.DRDY.value == 1
