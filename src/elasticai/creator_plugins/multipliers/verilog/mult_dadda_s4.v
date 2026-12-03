@@ -3,11 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     15.07.2025 10:52:57
-// Last Change:     22.09.2026, 08:32:00
+// Last Change:     03.12.2026, 21:23:28
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Dadda-optimized Array Multiplier (signed, 4-bit)
 // Target Devices:  ASIC, FPGA
-// Tool Versions:   1v0
+// Tool Versions:   1v1
 // Description:     LUT-based multiplication
 // Processing:      Direct processing
 // Dependencies:    None
@@ -31,7 +31,7 @@ module MULT_SIGNED#(
     wire [DATA_WIDTH-'d1:0] IN [DATA_WIDTH-'d1:0];
     wire [1:0] S0, C0;
     wire [4:0] S1, C1;
-    wire [5:0] S2, C2;
+    wire [5:0] S2;
 
     //############################## Step 1: Partial Products ##############################
     //Info: Val[x0][y0] --> x0 = Row, y0 = Column
@@ -58,12 +58,7 @@ module MULT_SIGNED#(
     ADDER_FULL ADD_S14(IN[2][3], IN[3][2], C0[1],   C1[4], S1[4]);
     
     //Stage 3
-    ADDER_HALF ADD_S20(S1[1], C1[0],            C2[0], S2[0]);
-    ADDER_FULL ADD_S21(S1[2], C1[1], C2[0],     C2[1], S2[1]);
-    ADDER_FULL ADD_S22(S1[3], C1[2], C2[1],     C2[2], S2[2]);
-    ADDER_FULL ADD_S23(S1[4], C1[3], C2[2],     C2[3], S2[3]);
-    ADDER_FULL ADD_S24(~IN[3][3], C1[4], C2[3], C2[4], S2[4]);
-    ADDER_HALF ADD_S25(1'd1, C2[4],             C2[5], S2[5]);
+    assign S2 = {1'b1, ~IN[3][3], S1[4:1]} + {1'b0, C1[4:0]};
     
     //############################## Step 3: OUTPUT ##############################
     assign Q = {S2, S1[0], IN[0][0]};

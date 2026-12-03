@@ -3,62 +3,60 @@
 // Engineer:        AE
 //
 // Create Date:     13.11.2020 09:22:46
-// Last Change:     22.09.2026, 08:32:00
+// Last Change:     03.12.2026, 21:23:28
 // Copied on: 	    §{date_copy_created}
 // Module Name:     LUT-based Multiplier for Unsigned Input
 // Target Devices:  ASIC, FPGA
-// Tool Versions:   1v0
-// Description:     LUT-based multiplication with parametrized bitwidth
+// Tool Versions:   1v1
+// Description:     LUT-based multiplication with parametrized bitwidth, partial products summed in an adder tree (carry chain)
 // Processing:      Direct processing
 // Dependencies:    None
 //
-// State: 	        Works! (System Test done: 22.01.2025 on Arty A7-35T with 20% usage)
+// State: 	        Adder tree not tested on hardware yet (former array version: System Test done 22.01.2025 on Arty A7-35T)
 // Improvements:    None
-// Dependency:      ADDER_FULL, ADDER_HALF
 // Parameters:      BITWIDTH --> Bitwidth of input data
 //
 //////////////////////////////////////////////////////////////////////////////////
 
 
 module MULT_UNSIGNED#(
-    parameter integer BITWIDTH = 6'd6
+    parameter integer BITWIDTH = 6
 )(
-    input wire [BITWIDTH-'d1:0]    A,
-    input wire [BITWIDTH-'d1:0]    B,
-    output wire [2*BITWIDTH-'d1:0] Q
+    input wire [BITWIDTH-1:0]    A,
+    input wire [BITWIDTH-1:0]    B,
+    output wire [2*BITWIDTH-1:0] Q
 );
-    wire [BITWIDTH-'d1:0] IN [BITWIDTH-'d1:0];
-    wire [BITWIDTH-'d1:0] PP [BITWIDTH-'d2:0];
-    wire [BITWIDTH-'d1:0] CC [BITWIDTH-'d2:0];
-        
-    //################################### Step 1: Partial Products ###################################
-    //Info: Val[x0][y0] --> x0 = Row, y0 = Column
-    genvar x0 ,y0;
-    for(x0=0; x0<BITWIDTH; x0=x0+1) begin
-        for(y0=0; y0<BITWIDTH; y0=y0+1) begin
-            assign IN[x0][y0] = A[y0] & B[x0];
+    localparam integer WIDTH_Q = 2*BITWIDTH;
+    localparam integer NUM_LEVELS = $clog2(BITWIDTH);
+
+    genvar l0, g0;
+    generate
+        for (l0 = 0; l0 <= NUM_LEVELS; l0 = l0 + 1) begin : g_level
+            localparam integer NUM_GROUPS = (BITWIDTH + (1 << l0) - 1) >> l0;
+            wire [WIDTH_Q-1:0] val [0:NUM_GROUPS-1];
+            if (l0 == 0) begin : g_row
+                for (g0 = 0; g0 < BITWIDTH; g0 = g0 + 1) begin : g_group
+                    wire [BITWIDTH-1:0] row = A & {BITWIDTH{B[g0]}};
+                    if (g0 == 0) begin : g_first
+                        assign val[g0] = {{(BITWIDTH){1'b0}}, row};
+                    end else begin : g_shift
+                        assign val[g0] = {{(BITWIDTH-g0){1'b0}}, row, {(g0){1'b0}}};
+                    end
+                end
+            end else begin : g_tree
+                localparam integer NUM_PREV = (BITWIDTH + (1 << (l0-1)) - 1) >> (l0-1);
+                for (g0 = 0; g0 < NUM_GROUPS; g0 = g0 + 1) begin : g_group
+                    localparam integer OFFSET = (2*g0+1) << (l0-1);
+                    if (2*g0+1 < NUM_PREV) begin : g_add
+                        assign val[g0] = {g_level[l0-1].val[2*g0][WIDTH_Q-1:OFFSET] + g_level[l0-1].val[2*g0+1][WIDTH_Q-1:OFFSET], g_level[l0-1].val[2*g0][OFFSET-1:0]};
+                    end else begin : g_pass
+                        assign val[g0] = g_level[l0-1].val[2*g0];
+                    end
+                end
+            end
         end
-    end  
-    //################################### Step 2: Summation ###################################
-    // Row 1
-	ADDER_HALF PP_row10(IN[0][1], IN[1][0],   CC[0][0],   PP[0][0]);
-    for(x0=1; x0 < (BITWIDTH-'d1); x0 = x0+1) begin
-        ADDER_FULL PP_row11(IN[0][x0+'d1], IN[1][x0], CC[0][x0-'d1], CC[0][x0], PP[0][x0]);
-    end
-    ADDER_HALF PP_row12(IN[1][BITWIDTH-'d1],  CC[0][BITWIDTH-'d2],  CC[0][BITWIDTH-'d1],  PP[0][BITWIDTH-'d1]);
-    assign Q[1:0] = {PP[0][0], IN[0][0]};
-    
-    //Row 2 to BITWIDTH
-    for(y0 = 2; y0 < (BITWIDTH); y0 = y0 +'d1) begin
-        ADDER_HALF PP_row20(PP[y0-'d2][1], IN[y0][0],   CC[y0-'d1][0],   PP[y0-'d1][0]);
-        for(x0=1; x0 < (BITWIDTH-'d1); x0 = x0+1) begin
-            ADDER_FULL PP_row21(PP[y0-'d2][x0+'d1], IN[y0][x0], CC[y0-'d1][x0-'d1], CC[y0-'d1][x0], PP[y0-'d1][x0]);
-        end
-        ADDER_FULL PP_row22(CC[y0-'d2][BITWIDTH-'d1], IN[y0][BITWIDTH-'d1],  CC[y0-'d1][BITWIDTH-'d2],  CC[y0-'d1][BITWIDTH-'d1],  PP[y0-'d1][BITWIDTH-'d1]);
-        assign Q[y0] = PP[y0-'d1][0];
-    end     
-        
-    //################################### Step 3: Output ###################################
-    assign Q[2*BITWIDTH-'d1:BITWIDTH] = {CC[BITWIDTH-'d2][BITWIDTH-'d1], PP[BITWIDTH-'d2][BITWIDTH-'d1:1]};
-    
+    endgenerate
+
+    assign Q = g_level[NUM_LEVELS].val[0];
+
 endmodule

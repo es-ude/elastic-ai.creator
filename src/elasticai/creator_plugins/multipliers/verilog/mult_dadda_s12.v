@@ -3,11 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     13.11.2020 09:22:46
-// Last Change:     22.09.2026, 08:32:00
+// Last Change:     03.12.2026, 21:23:28
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Dadda-optimized Array Multiplier (signed, 12-bit)
 // Target Devices:  ASIC, FPGA
-// Tool Versions:   1v0
+// Tool Versions:   1v1
 // Description:     LUT-based multiplication
 // Processing:      Direct processing
 // Dependencies:    None
@@ -34,7 +34,6 @@ module MULT_SIGNED#(
     wire [29:0] S20;                wire [29:0] C20;
     wire [17:0] S30;                wire [17:0] C30;
     wire [19:0] S40;                wire [19:0] C40;
-                                    wire [2*DATA_WIDTH-'d3:0] C50;
         
     //############################## Step 1: Partial Products ##############################
     //Info: Val[x0][y0] --> x0 = Row, y0 = Column
@@ -136,16 +135,8 @@ module MULT_SIGNED#(
     end  
     ADDER_FULL ADD_S44(S30[17],   C30[16],    IN[11][9],  C40[18], S40[18]);
     ADDER_FULL ADD_S45(IN[10][11],C30[17],    IN[11][10], C40[19], S40[19]);
-    ADDER_HALF ADD_Q1(IN[1][0],   IN[0][1],               C50[0], Q[1]);
-    ADDER_FULL ADD_Q2(S40[0],     IN[2][0],   C50[0],     C50[1], Q[2]);
-    ADDER_FULL ADD_Q3(~IN[DATA_WIDTH-'d1][DATA_WIDTH-'d1], C40[2*DATA_WIDTH-'d5], C50[2*DATA_WIDTH-'d4], C50[2*DATA_WIDTH-'d3], Q[2*DATA_WIDTH-'d2]);
     
     //############################## Step 3: OUTPUT ##############################
     assign Q[0] = IN[0][0];
-    genvar i0;
-    for(i0 = 0; i0 < (2*DATA_WIDTH-'d5); i0=i0+'d1) begin
-        ADDER_FULL ADD_QX(S40[i0+'d1], C40[i0], C50[i0+'d1], C50[i0+'d2], Q[i0+'d3]);
-    end
-    assign Q[2*DATA_WIDTH-'d1] = 1'b1 ^ C50[2*DATA_WIDTH-'d3]; 
-       
+    assign Q[2*DATA_WIDTH-'d1:1] = {1'b1, ~IN[11][11], S40[19:0], IN[1][0]} + {1'b0, C40[19:0], IN[2][0], IN[0][1]};
 endmodule

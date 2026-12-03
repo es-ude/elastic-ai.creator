@@ -3,11 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     18.07.2025 18:38:32
-// Last Change:     22.09.2026, 08:32:00
+// Last Change:     03.12.2026, 21:23:28
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Dadda-optimized Array Multiplier (signed, 10-bit)
 // Target Devices:  ASIC, FPGA
-// Tool Versions:   1v0
+// Tool Versions:   1v1
 // Description:     LUT-based multiplication
 // Processing:      Direct processing
 // Dependencies:    None
@@ -34,7 +34,7 @@ module MULT_SIGNED#(
     wire [21:0] S2, C2;
     wire [13:0] S3, C3;
     wire [16:0] S4, C4;
-    wire [17:0] S5, C5;
+    wire [17:0] S5;
 
     //############################## Step 1: Partial Products ##############################
     //Info: Val[x0][y0] --> x0 = Row, y0 = Column
@@ -133,24 +133,7 @@ module MULT_SIGNED#(
     ADDER_FULL ADD_S4G(C3[13], IN[8][9], IN[9][8],  C4[16], S4[16]);
     
     // Stage 6
-    ADDER_HALF ADD_S50(C4[0], S4[1],                C5[0], S5[0]);
-    ADDER_FULL ADD_S51(C4[1], S4[2], C5[0],         C5[1], S5[1]);
-    ADDER_FULL ADD_S52(C4[2], S4[3], C5[1],         C5[2], S5[2]);
-    ADDER_FULL ADD_S53(C4[3], S4[4], C5[2],         C5[3], S5[3]);
-    ADDER_FULL ADD_S54(C4[4], S4[5], C5[3],         C5[4], S5[4]);
-    ADDER_FULL ADD_S55(C4[5], S4[6], C5[4],         C5[5], S5[5]);
-    ADDER_FULL ADD_S56(C4[6], S4[7], C5[5],         C5[6], S5[6]);
-    ADDER_FULL ADD_S57(C4[7], S4[8], C5[6],         C5[7], S5[7]);
-    ADDER_FULL ADD_S58(C4[8], S4[9], C5[7],         C5[8], S5[8]);
-    ADDER_FULL ADD_S59(C4[9], S4[10], C5[8],        C5[9], S5[9]);
-    ADDER_FULL ADD_S5A(C4[10], S4[11], C5[9],       C5[10], S5[10]);
-    ADDER_FULL ADD_S5B(C4[11], S4[12], C5[10],      C5[11], S5[11]);
-    ADDER_FULL ADD_S5C(C4[12], S4[13], C5[11],      C5[12], S5[12]);
-    ADDER_FULL ADD_S5D(C4[13], S4[14], C5[12],      C5[13], S5[13]);
-    ADDER_FULL ADD_S5E(C4[14], S4[15], C5[13],      C5[14], S5[14]);
-    ADDER_FULL ADD_S5F(C4[15], S4[16], C5[14],      C5[15], S5[15]);
-    ADDER_FULL ADD_S5G(C4[16], IN[9][9], C5[15],    C5[16], S5[16]);
-    ADDER_HALF ADD_S5H(1'd1, C5[16],                C5[17], S5[17]);
+    assign S5 = {1'b1, C4[16:0]} + {1'b0, IN[9][9], S4[16:1]};
     
     //############################## Step 3: OUTPUT ##############################
     assign Q = {S5, S4[0], IN[0][0]};
