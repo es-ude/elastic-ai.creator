@@ -5,6 +5,7 @@ from torch.nn import Conv1d as _Conv1d
 from torch.nn.functional import conv1d
 
 from elasticai.creator.base_modules.math_operations import Quantize
+from elasticai.creator.base_modules.parameter_init import warn_if_zero_weights
 
 
 class MathOperations(Quantize, Protocol): ...
@@ -39,6 +40,7 @@ class Conv1d(_Conv1d):
             dtype=dtype,
         )
         self._operations = operations
+        warn_if_zero_weights(self)
 
     def forward(self, x: Tensor) -> Tensor:
         quantized_weights = self._operations.quantize(self.weight)

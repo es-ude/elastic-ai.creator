@@ -1,7 +1,7 @@
 from abc import abstractmethod
 from typing import Protocol
 
-from torch import Tensor
+from torch import Generator, Tensor
 
 
 class Quantize(Protocol):
@@ -39,3 +39,16 @@ class TwosScale(Protocol):
 class ParamExponent(Protocol):
     @abstractmethod
     def get_exponent(self, a: Tensor) -> Tensor: ...
+
+
+class InitParameter(Protocol):
+    """Initialization of a parameter for the grid of the quantization."""
+
+    @abstractmethod
+    def init_parameter(
+        self,
+        param: Tensor,
+        fan_in: int,
+        min_steps: float = 0.0,
+        generator: Generator | None = None,
+    ) -> Tensor: ...
