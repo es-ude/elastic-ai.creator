@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from typing import cast
+from typing import Any, cast
 
 import torch
 
@@ -7,6 +7,7 @@ from elasticai.creator.nn.design_creator_module import DesignCreatorModule
 from elasticai.creator.vhdl.design.design import Design
 
 from .design import Sequential as _SequentialDesign
+from .engine import create_engine_design
 
 
 class Sequential(DesignCreatorModule, torch.nn.Sequential):
@@ -19,7 +20,26 @@ class Sequential(DesignCreatorModule, torch.nn.Sequential):
         return _SequentialDesign(sub_designs=sub_designs, name=name)
 
     def create_design(self, name: str) -> _SequentialDesign:
+        """Design with one module for each layer, connected in the order of the layers.
+
+        The Verilog export writes each layer into its own subfolder and a top
+        module which wires them. create_engine computes all layers on one engine
+        instead.
+
+        :param name:    Name of the design, in Verilog the name of the top module
+        """
         return self._create_design_with_counters(name, name_counters={})
+
+    def create_engine(self, name: str, engine: str = "mlp", **options: Any) -> Design:
+        """Design which computes all layers on one engine, not one module for each.
+
+        :param name:    Name of the design
+        :param engine:  Kind of engine, "mlp" is the MLP engine with one MAC unit
+                        for all layers (see ENGINES in engine.py)
+        :param options: Options of the engine, e.g. num_mult, use_bram and use_dsp
+                        of the MLP engine
+        """
+        return create_engine_design(self, name, engine, **options)
 
     def _create_design_with_counters(
         self, name: str, name_counters: dict[str, int]
