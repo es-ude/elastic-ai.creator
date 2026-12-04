@@ -5,6 +5,7 @@ from typing import Any, Protocol
 import torch
 
 from elasticai.creator.base_modules.math_operations import Add, MatMul, Quantize
+from elasticai.creator.base_modules.parameter_init import warn_if_zero_weights
 
 
 class MathOperations(Quantize, Add, MatMul, Protocol): ...
@@ -29,6 +30,7 @@ class Linear(torch.nn.Linear):
         )
         self._operations = operations
         self._cached_params: tuple[torch.Tensor, torch.Tensor | None] | None = None
+        warn_if_zero_weights(self)
 
     def _quantize_params(self) -> tuple[torch.Tensor, torch.Tensor | None]:
         weight = self._operations.quantize(self.weight)
