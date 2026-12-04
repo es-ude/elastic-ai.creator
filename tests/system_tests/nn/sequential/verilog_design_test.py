@@ -30,6 +30,7 @@ EXPECTED_TOP_MODULE = """module net#(
     input wire EN,
     input wire DO_CALC,
     output wire MOD_RDY,
+    input wire NEXT_RDY,
     input wire signed [SIZE_INPUT* BITWIDTH_IN-1:0] DATA_IN,
     output wire signed [SIZE_OUTPUT* BITWIDTH_OUT-1:0] DATA_OUT,
     output wire DATA_VALID
@@ -134,7 +135,7 @@ class TestSequentialVerilogExport:
         linear_array = port_declarations(
             (build_dir / "linear_0" / "linear_array_linear_0.v").read_text()
         )
-        assert len(top) == 8
+        assert len(top) == 9
         assert top == linear_array
 
     def test_sizes_are_taken_from_nested_sequential(self, tmp_path: Path) -> None:

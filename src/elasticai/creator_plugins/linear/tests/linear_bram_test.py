@@ -133,6 +133,7 @@ async def linear_bram_tb(
     dut.RSTN.value = 0
     dut.EN.value = 0
     dut.DO_CALC.value = 0
+    dut.NEXT_RDY.value = 1
     dut.DATA_IN.value = 0
     dut.PARAM_WE.value = 0
     dut.PARAM_ADR.value = 0
@@ -149,7 +150,13 @@ async def linear_bram_tb(
     assert dut.DATA_VALID.value == 0
     dut.EN.value = 1
     await ClockCycles(dut.CLK_SYS, 4)
-    assert dut.DATA_VALID.value == 1
+    assert dut.DATA_VALID.value == 0, "no valid result before the first run"
+    dut.DO_CALC.value = 1
+    await ClockCycles(dut.CLK_SYS, 2)
+    dut.DO_CALC.value = 0
+    while dut.DATA_VALID.value != 1:
+        await FallingEdge(dut.CLK_SYS)
+    await ClockCycles(dut.CLK_SYS, 2)
 
     num_cycles = size_output * (size_input // num_mult + 1) + (3 if is_pipelined else 2)
 
@@ -227,6 +234,7 @@ async def linear_equivalence_tb(
     dut.RSTN.value = 0
     dut.EN.value = 0
     dut.DO_CALC.value = 0
+    dut.NEXT_RDY.value = 1
     dut.DATA_IN.value = 0
 
     cocotb.start_soon(Clock(dut.CLK_SYS, 2, unit="ns").start())
@@ -599,6 +607,7 @@ def build_top(
         return (
             f"    LINEAR_{prefix}{variant}_0 DUT_{prefix} (\n"
             "        .CLK_SYS(CLK_SYS), .RSTN(RSTN), .EN(EN), .DO_CALC(DO_CALC),\n"
+            "        .NEXT_RDY(NEXT_RDY),\n"
             "        .DATA_IN(DATA_IN),\n"
             f"        .DATA_OUT({prefix}_DATA_OUT),\n"
             f"        .DATA_VALID({prefix}_DATA_VALID),\n"
@@ -618,6 +627,7 @@ def build_top(
         "    input wire RSTN,\n"
         "    input wire EN,\n"
         "    input wire DO_CALC,\n"
+        "    input wire NEXT_RDY,\n"
         f"    input wire [{width_in - 1}:0] DATA_IN,\n"
         f"{outputs}\n"
         ");\n" + instance("ARRAY") + instance("BRAM", no_writes) + "endmodule\n"

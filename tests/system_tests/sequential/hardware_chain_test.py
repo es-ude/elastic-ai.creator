@@ -209,6 +209,7 @@ def build_chain_top(build_dir: Path, model: Sequential) -> str:
     counters: Counter[str] = Counter()
     wires: list[str] = []
     instances: list[str] = []
+    clocked: list[int] = []
     size_input = size = int(np.prod(INPUT_SHAPE))
     sizes = output_sizes(model)
     data, valid = "DATA_IN", "DO_CALC"
@@ -224,14 +225,16 @@ def build_chain_top(build_dir: Path, model: Sequential) -> str:
         [module] = re.findall(r"^\s*module\s+(\w+)", source.read_text(), re.MULTILINE)
 
         if isinstance(layer, (Linear, Conv1d)):
-            wires.append(f"    wire valid_{index};")
+            wires.append(f"    wire valid_{index}, rdy_{index}, next_rdy_{index};")
+            clocked.append(index)
             instances.append(
                 f"    {module} L{index} (\n"
                 "        .CLK_SYS(CLK_SYS),\n"
                 "        .RSTN(RSTN),\n"
                 "        .EN(EN),\n"
                 f"        .DO_CALC({valid}),\n"
-                "        .MOD_RDY(),\n"
+                f"        .MOD_RDY(rdy_{index}),\n"
+                f"        .NEXT_RDY(next_rdy_{index}),\n"
                 f"        .DATA_IN({data}),\n"
                 f"        .DATA_OUT(data_{index}),\n"
                 f"        .DATA_VALID(valid_{index})\n"
@@ -254,6 +257,10 @@ def build_chain_top(build_dir: Path, model: Sequential) -> str:
         )
         wires.append(f"    wire signed [{width - 1}:0] data_{index};")
         data = f"data_{index}"
+
+    ready = [f"rdy_{index}" for index in clocked[1:]] + ["1'b1"]
+    for index, next_ready in zip(clocked, ready):
+        instances.append(f"    assign next_rdy_{index} = {next_ready};")
 
     return "\n".join(
         [

@@ -3,13 +3,18 @@
 // Engineer:        AE
 //
 // Create Date:     24.09.2026, 16:12:34
-// Last Change:     29.11.2026, 16:11:48
+// Last Change:     04.12.2026, 13:02:05
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Template of a linear / fully connected layer (only inference, pipelined)
 // Target Devices:  FPGA
-// Tool Versions:   1v0
+// Tool Versions:   1v1
 // Processing:      DATA_OUT is an own register which keeps the last complete result. DATA_VALID is
 //                  low while EN is low and after an aborted run, see linear_array.
+//                  After reset, DATA_VALID stays low until the first complete run.
+//                  NEXT_RDY is the MOD_RDY of the following layer. A finished result is kept inside until
+//                  NEXT_RDY is high, then it is taken into DATA_OUT and DATA_VALID rises. Meanwhile this layer
+//                  can compute the next input, so the layers work independent of each other.
+//                  DO_CALC must not depend combinationally on MOD_RDY.
 // Dependencies:    MAC operator, multipliers (DSP, LUT), linear_array
 //
 // State: 	        Not tested!
@@ -36,15 +41,20 @@ module LINEAR_ARRAY_PIPELINED#(
     input wire EN,
     input wire DO_CALC,
     output wire MOD_RDY,
+    input wire NEXT_RDY,
     input wire signed [SIZE_INPUT* BITWIDTH-1:0] DATA_IN,
     output reg signed [SIZE_OUTPUT* BITWIDTH-1:0] DATA_OUT,
     output wire DATA_VALID
 );
 
     wire [SIZE_OUTPUT* BITWIDTH-1:0] linear_dout;
-    wire linear_done;
-    reg linear_done_dly;
-    assign DATA_VALID = linear_done && linear_done_dly;
+    wire linear_done, done_rise, has_result, transfer;
+    reg linear_done_dly, result_pending, out_valid;
+
+    assign done_rise = linear_done && !linear_done_dly;
+    assign has_result = done_rise || result_pending;
+    assign transfer = EN && has_result && NEXT_RDY;
+    assign DATA_VALID = EN && out_valid && linear_done;
 
     LINEAR_ARRAY#(
         .BITWIDTH(BITWIDTH),
@@ -59,6 +69,7 @@ module LINEAR_ARRAY_PIPELINED#(
         .EN(EN),
         .DO_CALC(DO_CALC),
         .MOD_RDY(MOD_RDY),
+        .NEXT_RDY(!has_result),
         .DATA_IN(DATA_IN),
         .DATA_OUT(linear_dout),
         .DATA_VALID(linear_done)
@@ -67,10 +78,14 @@ module LINEAR_ARRAY_PIPELINED#(
     always@(posedge CLK_SYS) begin
         if(~RSTN) begin
             linear_done_dly <= 1'd1;
+            result_pending <= 1'd0;
+            out_valid <= 1'd0;
             DATA_OUT <= 'd0;
         end else begin
             linear_done_dly <= (EN) ? linear_done : linear_done_dly;
-            DATA_OUT <= (linear_done && !linear_done_dly) ? linear_dout : DATA_OUT;
+            result_pending <= has_result && !transfer;
+            out_valid <= (EN) ? (transfer || (out_valid && linear_done)) : out_valid;
+            DATA_OUT <= (transfer) ? linear_dout : DATA_OUT;
         end
     end
 

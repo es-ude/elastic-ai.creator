@@ -89,6 +89,7 @@ async def conv1d_tb(
     dut.RSTN.value = 0
     dut.EN.value = 0
     dut.DO_CALC.value = 0
+    dut.NEXT_RDY.value = 1
     dut.DATA_IN.value = 0
     cocotb.start_soon(Clock(dut.CLK_SYS, PERIOD_NS, unit="ns").start())
     await ClockCycles(dut.CLK_SYS, 4)
@@ -108,7 +109,13 @@ async def conv1d_tb(
     dut.DO_CALC.value = 0
     dut.EN.value = 1
     await ClockCycles(dut.CLK_SYS, 4)
-    assert dut.DATA_VALID.value == 1
+    assert dut.DATA_VALID.value == 0, "no valid result before the first run"
+    dut.DO_CALC.value = 1
+    await ClockCycles(dut.CLK_SYS, 2)
+    dut.DO_CALC.value = 0
+    while dut.DATA_VALID.value != 1:
+        await FallingEdge(dut.CLK_SYS)
+    await ClockCycles(dut.CLK_SYS, 2)
 
     await FallingEdge(dut.CLK_SYS)
     dut.DATA_IN.value = LogicArray(pack(data_in[0], bitwidth))

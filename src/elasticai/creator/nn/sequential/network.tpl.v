@@ -9,6 +9,7 @@ module $layer_name#(
     input wire EN,
     input wire DO_CALC,
     output wire MOD_RDY,
+    input wire NEXT_RDY,
     input wire signed [SIZE_INPUT* BITWIDTH_IN-1:0] DATA_IN,
     output wire signed [SIZE_OUTPUT* BITWIDTH_OUT-1:0] DATA_OUT,
     output wire DATA_VALID

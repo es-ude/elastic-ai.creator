@@ -23,3 +23,23 @@ def test_design_scaling_is_exact(total_bits: int, num_inputs: int):
             shifted = (total - num_inputs * scaling["Z_X"]) * scaling["M_Q"]
             actual = (shifted >> scaling["M_Q_SHIFT"]) + scaling["Z_Y"]
             assert actual == result, f"sum: {total}"
+
+
+def test_wide_input_fits_the_limits_of_the_generator():
+    """29 bit with three inputs needed M_Q above 2^31 - 2 with the former shift."""
+    total_bits, num_inputs = 29, 3
+    design = AvgPooling1d(
+        total_bits=total_bits, frac_bits=0, in_features=num_inputs
+    ).create_design("1")
+    scaling = design.get_scaling()
+    assert 0 <= scaling["M_Q"] <= 2**31 - 2
+    assert 0 <= scaling["M_Q_SHIFT"] <= 62
+    limit = 2 ** (total_bits - 1)
+    results = [*range(-limit, -limit + 1000), *range(limit - 1000, limit)]
+    for result in results:
+        smallest = result * num_inputs
+        largest = min(smallest + num_inputs - 1, (limit - 1) * num_inputs)
+        for total in (smallest, largest):
+            shifted = (total - num_inputs * scaling["Z_X"]) * scaling["M_Q"]
+            actual = (shifted >> scaling["M_Q_SHIFT"]) + scaling["Z_Y"]
+            assert actual == result, f"sum: {total}"
