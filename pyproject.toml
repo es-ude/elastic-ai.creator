@@ -158,6 +158,10 @@ search-path = ["src/elasticai/creator/", "src/elasticai/creator_plugins"]
 
 [tool.pytest]
 addopts = ["--import-mode=importlib"]
+filterwarnings = [
+  "ignore:Building VHDL for :FutureWarning",
+  "ignore:elasticai.creator.nn.integer.quant_utils.MPQParams is deprecated:DeprecationWarning",
+]
 markers = [
   "ghdl: slow simulation using GHDL environment",
   "hardware: slow running system tests using the hardware deployment on real targets",

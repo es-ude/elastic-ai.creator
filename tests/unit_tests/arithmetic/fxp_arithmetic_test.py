@@ -101,7 +101,16 @@ def test_integer_to_rational(
         (2, 1, False, 0.5, 0.5),
         (2, 1, False, 0.0, 0.0),
         (3, 2, False, 1.0, 1.0),
-        (3, 2, False, [1.0, 0.5], [1.0, 0.5]),
+        pytest.param(
+            3,
+            2,
+            False,
+            [1.0, 0.5],
+            [1.0, 0.5],
+            marks=pytest.mark.filterwarnings(
+                "ignore:Calling cut_to_integer with lists is deprecated:UserWarning"
+            ),
+        ),
     ],
 )
 def test_rational_to_rational_cut(
@@ -122,7 +131,16 @@ def test_rational_to_rational_cut(
         (2, 1, False, 0.5, 0.5),
         (2, 1, False, 0.0, 0.0),
         (3, 2, False, 1.0, 1.0),
-        (3, 2, False, [1.0, 0.5], [1.0, 0.5]),
+        pytest.param(
+            3,
+            2,
+            False,
+            [1.0, 0.5],
+            [1.0, 0.5],
+            marks=pytest.mark.filterwarnings(
+                "ignore:Calling cut_to_integer with lists is deprecated:UserWarning"
+            ),
+        ),
     ],
 )
 def test_rational_to_rational_round(

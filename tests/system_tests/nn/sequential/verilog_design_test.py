@@ -19,7 +19,7 @@ from elasticai.creator.vhdl.auto_wire_protocols.port_definitions import create_p
 from elasticai.creator.vhdl.design.design import Design
 from elasticai.creator.vhdl.design.ports import Port
 
-EXPECTED_TOP_MODULE = """module net#(
+EXPECTED_TOP_MODULE = """module NET#(
     parameter integer BITWIDTH_IN = 8,
     parameter integer BITWIDTH_OUT = 8,
     parameter integer SIZE_INPUT = 6,
@@ -34,9 +34,7 @@ EXPECTED_TOP_MODULE = """module net#(
     input wire signed [SIZE_INPUT* BITWIDTH_IN-1:0] DATA_IN,
     output wire signed [SIZE_OUTPUT* BITWIDTH_OUT-1:0] DATA_OUT,
     output wire DATA_VALID
-);
-    // The layers are not connected yet
-endmodule"""
+);"""
 
 
 class LayerWithoutVerilogExport(Design):
@@ -87,7 +85,64 @@ class TestSequentialVerilogExport:
         self, build_dir: Path
     ) -> None:
         actual = (build_dir / "net.v").read_text()
-        assert actual.splitlines() == EXPECTED_TOP_MODULE.splitlines()
+        header = EXPECTED_TOP_MODULE.splitlines()
+        lines = actual.splitlines()
+        start = lines.index(header[0])
+        assert lines[start : start + len(header)] == header
+        assert actual.rstrip().endswith("endmodule")
+
+    def test_top_module_has_a_header_with_the_name_of_the_network(
+        self, build_dir: Path
+    ) -> None:
+        lines = (build_dir / "net.v").read_text().splitlines()
+        assert lines[0].startswith("//////")
+        assert any(
+            line.startswith("// Module Name:") and "network NET" in line
+            for line in lines
+        )
+        for field in ("Create Date:", "Processing:", "Parameters:", "Ports:"):
+            assert any(line.startswith(f"// {field}") for line in lines), field
+        assert not any("$" in line for line in lines)
+
+    def test_layers_are_connected_in_their_order(self, build_dir: Path) -> None:
+        top = (build_dir / "net.v").read_text()
+        assert re.search(r"^    LINEAR_ARRAY\w* #\($", top, re.MULTILINE)
+        assert re.search(r"^    \) i_linear_0 \($", top, re.MULTILINE)
+        assert re.search(r"^        \.NUM_INPUTS\(4\)$", top, re.MULTILINE)
+        assert re.search(r"^    \) i_relu_0 \($", top, re.MULTILINE)
+        assert re.search(r"^    \) i_linear_1 \($", top, re.MULTILINE)
+        for connection in (
+            "        .DATA_IN(DATA_IN),",
+            "        .DO_CALC(DO_CALC),",
+            "        .MOD_RDY(MOD_RDY),",
+            "        .NEXT_RDY(i_linear_1_MOD_RDY),",
+            "        .DATA_OUT(i_linear_0_DATA_OUT),",
+            "        .A(i_linear_0_DATA_OUT),",
+            "        .Q(i_relu_0_Q)",
+            "        .DATA_IN(i_relu_0_Q),",
+            "        .DO_CALC(i_linear_0_DATA_VALID),",
+            "        .NEXT_RDY(NEXT_RDY),",
+            "        .DATA_OUT(DATA_OUT),",
+            "        .DATA_VALID(DATA_VALID)",
+        ):
+            assert connection in top.splitlines(), connection
+
+    def test_signals_are_declared_once_and_not_assigned(self, build_dir: Path) -> None:
+        top = (build_dir / "net.v").read_text()
+        wires = re.findall(r"^    wire (?:\[\d+:0\] )?(\w+);$", top, re.MULTILINE)
+        assert sorted(wires) == [
+            "i_linear_0_DATA_OUT",
+            "i_linear_0_DATA_VALID",
+            "i_linear_1_MOD_RDY",
+            "i_relu_0_Q",
+        ]
+        assert "assign" not in top
+
+    def test_parameters_of_the_layers_are_set_in_the_instances(
+        self, build_dir: Path
+    ) -> None:
+        top = (build_dir / "net.v").read_text()
+        assert len(re.findall(r"^        \.NUM_MULT\(\d+\)$", top, re.MULTILINE)) == 2
 
     def test_each_layer_is_written_into_its_own_subfolder(
         self, build_dir: Path
