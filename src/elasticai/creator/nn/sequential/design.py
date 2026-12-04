@@ -1,4 +1,5 @@
 from collections.abc import Callable, Iterator
+from datetime import datetime
 from functools import partial, reduce
 from inspect import signature
 from itertools import chain
@@ -23,6 +24,8 @@ from elasticai.creator.vhdl.code_generation.code_abstractions import (
 )
 from elasticai.creator.vhdl.design.design import Design
 from elasticai.creator.vhdl.design.ports import Port
+
+from . import verilog_top
 
 
 class Sequential(Design):
@@ -119,7 +122,6 @@ class Sequential(Design):
                 raise NotImplementedError(
                     f"{type(design).__name__} has no Verilog export"
                 )
-            # Design.save_to only declares the VHDL destination
             save_to = cast(Callable[..., None], design.save_to)
             shared = (
                 {"shared_destination": shared_destination}
@@ -226,10 +228,9 @@ class Sequential(Design):
         else:
             if not isinstance(destination, Path):
                 raise TypeError("The Verilog export needs a pathlib.Path")
-            self._save_verilog_subdesigns(
+            self._save_verilog(
                 destination, shared_destination or destination / "shared"
             )
-            self._save_verilog_top(destination)
 
     def _save_vhdl(self, destination: SavablePath) -> None:
         self._save_subdesigns(destination)
@@ -249,17 +250,30 @@ class Sequential(Design):
         )
         destination.create_subpath(self.name).as_file(".vhd").write(network_template)
 
-    def _save_verilog_top(self, destination: Path) -> None:
-        """Writes a top-level module with the ports of LINEAR_ARRAY.
+    def _save_verilog(self, destination: Path, shared_destination: Path) -> None:
+        """Writes the layers and the top-level module which connects them.
 
-        DATA_IN and DATA_OUT have their own parameter for the bitwidth, as they
-        can differ, e.g. if DATA_OUT is the index of ArgMax.
+        Same steps as _save_vhdl: the layers are written first, then their
+        signals, connections and instances are filled into the template. The
+        ports of each layer are read from the top module in its subfolder.
+        DATA_IN and DATA_OUT of the network have their own parameter for the
+        bitwidth, as they can differ, e.g. if DATA_OUT is the index of ArgMax.
         """
-        layers = list(self._layers_with_feature_num())
-        if not layers:
+        self._save_verilog_subdesigns(destination, shared_destination)
+        feature_layers = list(self._layers_with_feature_num())
+        if not feature_layers:
             raise NotImplementedError(
                 "The Verilog top-level needs a linear, convolution or pooling layer "
                 "for its sizes"
+            )
+        size_input = getattr(feature_layers[0], "in_feature_num")
+        size_output = getattr(feature_layers[-1], "out_feature_num")
+        layers = self._verilog_layers(destination, size_input * self._x_width)
+        width_out = layers[-1].width(layers[-1].output_port)
+        if width_out != size_output * self._y_width:
+            raise ValueError(
+                f"The last layer provides {width_out} bits, but DATA_OUT has "
+                f"{size_output * self._y_width} bits"
             )
         template = InProjectTemplate(
             package=module_to_package(self.__module__),
@@ -267,12 +281,30 @@ class Sequential(Design):
             parameters=dict(
                 bitwidth_in=str(self._x_width),
                 bitwidth_out=str(self._y_width),
-                size_input=str(getattr(layers[0], "in_feature_num")),
-                size_output=str(getattr(layers[-1], "out_feature_num")),
-                layer_name=self.name,
+                size_input=str(size_input),
+                size_output=str(size_output),
+                layer_name=self.name.upper(),
+                date_copy_created=datetime.now().strftime("%m/%d/%Y, %H:%M:%S"),
+                signal_definitions=verilog_top.create_signal_definitions(layers),
+                layer_connections=verilog_top.create_assignments(layers),
+                layer_instantiations=verilog_top.create_instantiations(layers),
             ),
         )
         OnDiskFile((destination / f"{self.name}.v").as_posix()).write(template)
+
+    def _verilog_layers(
+        self, destination: Path, width_in: int
+    ) -> list[verilog_top.VerilogLayer]:
+        return verilog_top.plan_layers(
+            [
+                (
+                    f"i_{design.name}",
+                    verilog_top.find_top_module(destination / design.name),
+                )
+                for design in self._subdesigns
+            ],
+            width_in,
+        )
 
     def _layers_with_feature_num(self) -> Iterator[Design]:
         for design in self._subdesigns:

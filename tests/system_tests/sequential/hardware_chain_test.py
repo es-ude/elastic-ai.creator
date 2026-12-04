@@ -1,7 +1,3 @@
-import re
-from collections import Counter
-from pathlib import Path
-
 import cocotb
 import numpy as np
 import pytest
@@ -63,14 +59,17 @@ async def hardware_chain_tb(
     dut,
     data_in: list[list[int]],
     logits: list[list[int]],
+    logits_signal: str,
     expected: list[int],
     max_cycles: int,
     **_: object,
 ):
+    logits_wire = getattr(dut, logits_signal)
     dut.CLK_SYS.value = 0
     dut.RSTN.value = 0
     dut.EN.value = 0
     dut.DO_CALC.value = 0
+    dut.NEXT_RDY.value = 1
     dut.DATA_IN.value = 0
 
     cocotb.start_soon(Clock(dut.CLK_SYS, 2, unit="ns").start())
@@ -88,13 +87,13 @@ async def hardware_chain_tb(
 
         await wait_for_data_valid(dut, 0, max_cycles)
         await wait_for_data_valid(dut, 1, max_cycles)
-        assert unpack(dut.LOGITS.value, BITWIDTH) == reference, f"input: {sample}"
+        assert unpack(logits_wire.value, BITWIDTH) == reference, f"input: {sample}"
         assert dut.DATA_OUT.value.to_unsigned() == index, f"input: {sample}"
 
         for _cycle in range(max_cycles):
             await FallingEdge(dut.CLK_SYS)
             assert dut.DATA_VALID.value == 1
-        assert unpack(dut.LOGITS.value, BITWIDTH) == reference, f"input: {sample}"
+        assert unpack(logits_wire.value, BITWIDTH) == reference, f"input: {sample}"
         assert dut.DATA_OUT.value.to_unsigned() == index, f"input: {sample}"
 
 
@@ -130,8 +129,17 @@ def set_random_parameters(
 
 
 def create_model(
-    activation: str, fxp: FxpArithmetic, rng: np.random.Generator
+    activation: str,
+    fxp: FxpArithmetic,
+    rng: np.random.Generator,
+    classifier: str = "linear",
 ) -> Sequential:
+    """Network with two convolutions, pooling and a classifier before the ArgMax.
+
+    The classifier is either an average pooling, a flatten layer and two linear
+    layers, or a flatten layer directly after the second convolution and one
+    linear layer.
+    """
     weight_range = 2.0 if activation == "sigmoid" else 0.5
 
     def conv1d(
@@ -158,12 +166,24 @@ def create_model(
         set_random_parameters(layer, fxp, weight_range, rng)
         return layer
 
-    return Sequential(
+    features = [
         conv1d(INPUT_SHAPE[0], 3, INPUT_SHAPE[1], 3),
         create_activation(activation, fxp.frac_bits),
         MaxPooling1d(
             total_bits=fxp.total_bits, in_features=9, kernel_size=2, num_channels=3
         ),
+    ]
+    if classifier == "flatten":
+        return Sequential(
+            *features,
+            conv1d(3, 4, 4, 2),
+            create_activation(activation, fxp.frac_bits),
+            Flatten1d(total_bits=fxp.total_bits, in_features=3, num_channels=4),
+            linear(12, 3),
+            ArgMax(total_bits=fxp.total_bits, in_features=3),
+        )
+    return Sequential(
+        *features,
         conv1d(3, 4, 4, 2),
         create_activation(activation, fxp.frac_bits),
         AvgPooling1d(
@@ -201,102 +221,35 @@ def estimate_cycles(model: Sequential) -> int:
     return cycles
 
 
-def build_chain_top(build_dir: Path, model: Sequential) -> str:
-    """Connects the modules which the Sequential has written into build_dir.
-
-    The last layer has to be ArgMax. LOGITS are its input values.
-    """
-    counters: Counter[str] = Counter()
-    wires: list[str] = []
-    instances: list[str] = []
-    clocked: list[int] = []
-    size_input = size = int(np.prod(INPUT_SHAPE))
-    sizes = output_sizes(model)
-    data, valid = "DATA_IN", "DO_CALC"
-
-    for index, layer in enumerate(model):
-        kind = type(layer).__name__.lower()
-        [source] = [
-            file
-            for file in (build_dir / f"{kind}_{counters[kind]}").glob("*.v")
-            if not file.name.startswith("lutrom_")
-        ]
-        counters[kind] += 1
-        [module] = re.findall(r"^\s*module\s+(\w+)", source.read_text(), re.MULTILINE)
-
-        if isinstance(layer, (Linear, Conv1d)):
-            wires.append(f"    wire valid_{index}, rdy_{index}, next_rdy_{index};")
-            clocked.append(index)
-            instances.append(
-                f"    {module} L{index} (\n"
-                "        .CLK_SYS(CLK_SYS),\n"
-                "        .RSTN(RSTN),\n"
-                "        .EN(EN),\n"
-                f"        .DO_CALC({valid}),\n"
-                f"        .MOD_RDY(rdy_{index}),\n"
-                f"        .NEXT_RDY(next_rdy_{index}),\n"
-                f"        .DATA_IN({data}),\n"
-                f"        .DATA_OUT(data_{index}),\n"
-                f"        .DATA_VALID(valid_{index})\n"
-                "    );"
-            )
-            valid = f"valid_{index}"
-        elif isinstance(layer, (MaxPooling1d, AvgPooling1d, Flatten1d, ArgMax)):
-            instances.append(f"    {module} A{index} (.A({data}), .Q(data_{index}));")
-        else:
-            instances.append(
-                f"    {module} #(.NUM_INPUTS({size})) A{index} "
-                f"(.A({data}), .Q(data_{index}));"
-            )
-        logits, logits_width = data, size * BITWIDTH
-        size = sizes[index]
-        width = (
-            layer.create_design("argmax").index_bits
-            if isinstance(layer, ArgMax)
-            else size * BITWIDTH
-        )
-        wires.append(f"    wire signed [{width - 1}:0] data_{index};")
-        data = f"data_{index}"
-
-    ready = [f"rdy_{index}" for index in clocked[1:]] + ["1'b1"]
-    for index, next_ready in zip(clocked, ready):
-        instances.append(f"    assign next_rdy_{index} = {next_ready};")
-
-    return "\n".join(
-        [
-            "module CHAIN(",
-            "    input wire CLK_SYS,",
-            "    input wire RSTN,",
-            "    input wire EN,",
-            "    input wire DO_CALC,",
-            f"    input wire signed [{size_input * BITWIDTH - 1}:0] DATA_IN,",
-            f"    output wire [{width - 1}:0] DATA_OUT,",
-            f"    output wire signed [{logits_width - 1}:0] LOGITS,",
-            "    output wire DATA_VALID",
-            ");",
-            *wires,
-            *instances,
-            f"    assign DATA_OUT = {data};",
-            f"    assign LOGITS = {logits};",
-            f"    assign DATA_VALID = {valid};",
-            "endmodule",
-            "",
-        ]
+def logits_signal(model: Sequential) -> str:
+    """Wire in the top module which carries the input values of the ArgMax."""
+    layers = list(model)
+    assert isinstance(layers[-1], ArgMax)
+    last = max(
+        i for i, layer in enumerate(layers) if isinstance(layer, Linear | Conv1d)
     )
+    kind = type(layers[last]).__name__.lower()
+    count = sum(type(layer) is type(layers[last]) for layer in layers[:last])
+    return f"i_{kind}_{count}_DATA_OUT"
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("activation, frac_bits", [("prelu", 5)])
+@pytest.mark.parametrize(
+    "activation, frac_bits, classifier",
+    [("prelu", 5, "linear"), ("prelu", 5, "flatten")],
+)
 def test_codesign(
     cocotb_test_fixture: CocotbTestFixture,
     activation: str,
     frac_bits: int,
+    classifier: str,
 ) -> None:
+    """The files which the Sequential writes, with the logits before the ArgMax."""
     fxp = FxpArithmetic(
         FxpParams(total_bits=BITWIDTH, frac_bits=frac_bits, signed=True)
     )
     rng = np.random.default_rng(frac_bits)
-    model = create_model(activation, fxp, rng)
+    model = create_model(activation, fxp, rng, classifier)
 
     data_in = rng.integers(
         fxp.minimum_as_integer,
@@ -317,17 +270,17 @@ def test_codesign(
 
     build_dir = cocotb_test_fixture.get_artifact_dir() / "verilog"
     model.create_design("my_network").save_to(build_dir, take_vhdl=False)  # type: ignore
-    (build_dir / "chain.v").write_text(build_chain_top(build_dir, model))
 
     cocotb_test_fixture.write(
         {
             "data_in": data_in,
             "logits": logits,
+            "logits_signal": logits_signal(model),
             "expected": expected,
             "max_cycles": 2 * estimate_cycles(model),
         }
     )
-    cocotb_test_fixture.set_top_module_name("CHAIN")
+    cocotb_test_fixture.set_top_module_name("MY_NETWORK")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/**/*.v")
     cocotb_test_fixture.run(params={}, defines={})
