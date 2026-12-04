@@ -3,11 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     28.11.2026, 19:18:28
-// Last Change:     02.12.2026, 20:51:02
+// Last Change:     04.12.2026, 13:04:06
 // Copied on: 	    §{date_copy_created}
 // Module Name:     1D convolution layer (only inference, no padding)
 // Target Devices:  FPGA
-// Tool Versions:   1v1
+// Tool Versions:   1v2
 // Processing:      The rising edge of DO_CALC starts a run. One MAC core computes all
 //                  output values one after the other: for each output channel the
 //                  L_OUT = (LENGTH - KERNEL_SIZE) / STRIDE + 1 positions. In every
@@ -17,6 +17,10 @@
 //                  CH_OUT * L_OUT * CH_IN * KERNEL_SIZE / NUM_MULT + 2 cycles.
 //                  DATA_VALID is low while EN is low. EN low during a run aborts
 //                  it, DATA_VALID stays low until the next complete run.
+//                  After reset, DATA_VALID stays low until the first complete run.
+//                  NEXT_RDY is the MOD_RDY of the following layer. MOD_RDY is only high if this layer
+//                  and all following layers are ready, so the layers are chained without logic in between.
+//                  DO_CALC must not depend combinationally on MOD_RDY.
 // Dependencies:    MAC core, multipliers (DSP, LUT)
 //
 // State: 	        Not tested!
@@ -58,6 +62,7 @@ module CONV1D_ARRAY#(
     input wire EN,
     input wire DO_CALC,
     output wire MOD_RDY,
+    input wire NEXT_RDY,
     input wire signed [CH_IN*LENGTH*BITWIDTH-1:0] DATA_IN,
     output reg signed [CH_OUT*((LENGTH-KERNEL_SIZE)/STRIDE+1)*BITWIDTH-1:0] DATA_OUT,
     output wire DATA_VALID
@@ -83,6 +88,7 @@ module CONV1D_ARRAY#(
 
     // --- Internal signals
     reg calc_delay, calc_start;
+    wire rdy_own, start_ok;
     reg busy, flush, is_aborted;
     reg is_first_group, is_last_group, sample_mac;
     reg [BITS_GROUP-1:0] cnt_group;
@@ -98,8 +104,10 @@ module CONV1D_ARRAY#(
     assign last_group = (cnt_group == NUM_GROUPS - 1);
     assign last_position = (position == LAST_POS);
     assign last_neuron = (cnt_neuron == CH_OUT - 1);
-    assign MOD_RDY = !busy && !sample_mac;
-    assign DATA_VALID = EN && MOD_RDY && !is_aborted;
+    assign rdy_own = !busy && !sample_mac;
+    assign DATA_VALID = EN && rdy_own && !is_aborted;
+    assign start_ok = rdy_own && NEXT_RDY;
+    assign MOD_RDY = start_ok && !calc_start && !(EN && DO_CALC && !calc_delay);
     assign mac_bias = BIAS[idx_bias*BITWIDTH +: BITWIDTH];
     assign mac_weights = WEIGHTS[cnt_weight*NUM_MULT*BITWIDTH +: NUM_MULT*BITWIDTH];
 
@@ -156,7 +164,7 @@ module CONV1D_ARRAY#(
             calc_start <= 1'd0;
             busy <= 1'd0;
             flush <= 1'd0;
-            is_aborted <= 1'd0;
+            is_aborted <= 1'd1;
             is_first_group <= 1'd0;
             is_last_group <= 1'd0;
             sample_mac <= 1'd0;
@@ -168,9 +176,9 @@ module CONV1D_ARRAY#(
             DATA_OUT <= 'd0;
         end else begin
             calc_delay <= (EN) ? DO_CALC : calc_delay;
-            calc_start <= EN && DO_CALC && !calc_delay && MOD_RDY;
+            calc_start <= EN && DO_CALC && !calc_delay && start_ok;
             sample_mac <= do_operation && is_last_group;
-            DATA_OUT <= (sample_mac) ? data_out_next : DATA_OUT;
+            DATA_OUT <= (EN && sample_mac) ? data_out_next : DATA_OUT;
 
             if(do_operation && !flush) begin
                 // --- State: Streaming one group of weights and data into the multipliers
@@ -196,7 +204,7 @@ module CONV1D_ARRAY#(
                 // --- State: Idle, last cycle of the pipeline or abort
                 busy <= EN && !busy && calc_start;
                 flush <= 1'd0;
-                is_aborted <= (busy) ? !EN : (calc_start && !EN) || (is_aborted && !(EN && calc_start));
+                is_aborted <= (busy || sample_mac) ? !EN : (calc_start && !EN) || (is_aborted && !(EN && calc_start));
                 is_first_group <= 1'd0;
                 is_last_group <= 1'd0;
                 cnt_group <= 'd0;

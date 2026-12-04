@@ -3,11 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     02.12.2026, 08:25:49
-// Last Change:     02.12.2026, 08:59:09
+// Last Change:     04.12.2026, 13:02:05
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Softmax with precomputed tables, without divider (only inference)
 // Target Devices:  ASIC / FPGA
-// Tool Versions:   1v2
+// Tool Versions:   1v3
 // Processing:      The rising edge of DO_CALC starts a run. The rows are processed one
 //                  after the other. For each row with the maximum m:
 //                  e_i = LUT_EXP[m - x_i] (0 beyond the table), S = sum(e_i)
@@ -22,6 +22,10 @@
 //                  directly from DATA_IN, which has to be stable during a run.
 //                  DATA_VALID is low while EN is low. EN low during a run aborts it,
 //                  DATA_VALID stays low until the next complete run.
+//                  After reset, DATA_VALID stays low until the first complete run.
+//                  NEXT_RDY is the MOD_RDY of the following layer. MOD_RDY is only high if this layer
+//                  and all following layers are ready, so the layers are chained without logic in between.
+//                  DO_CALC must not depend combinationally on MOD_RDY.
 // Dependencies:    MULT_UNSIGNED with BITWIDTH = max(BITS_EXP, BITS_RECIP) from the
 //                  multipliers plugin (DSP or LUT, the LUT version needs ADDER_FULL
 //                  and ADDER_HALF)
@@ -66,6 +70,7 @@ module SOFTMAX#(
     input wire EN,
     input wire DO_CALC,
     output wire MOD_RDY,
+    input wire NEXT_RDY,
     input wire signed [NUM_ROWS*NUM_INPUTS*BITWIDTH_IN-1:0] DATA_IN,
     output reg signed [NUM_ROWS*NUM_INPUTS*BITWIDTH_OUT-1:0] DATA_OUT,
     output wire DATA_VALID
@@ -88,6 +93,7 @@ module SOFTMAX#(
     localparam [1:0] S_MAX = 2'd0, S_SUM = 2'd1, S_NORM = 2'd2, S_WRITE = 2'd3;
 
     reg calc_delay, calc_start, busy, is_aborted;
+    wire rdy_own, start_ok;
     reg [1:0] state;
     reg [BITS_IDX-1:0] cnt_idx;
     reg [BITS_ROW-1:0] cnt_row;
@@ -109,8 +115,10 @@ module SOFTMAX#(
     wire signed [BITS_Y-1:0] y_full;
     wire [BITWIDTH_OUT-1:0] y_sat;
 
-    assign MOD_RDY = !busy;
-    assign DATA_VALID = EN && MOD_RDY && !is_aborted;
+    assign rdy_own = !busy;
+    assign DATA_VALID = EN && rdy_own && !is_aborted;
+    assign start_ok = rdy_own && NEXT_RDY;
+    assign MOD_RDY = start_ok && !calc_start && !(EN && DO_CALC && !calc_delay);
     assign last_idx = (cnt_idx == NUM_INPUTS - 1);
     assign last_row = (cnt_row == NUM_ROWS - 1);
 
@@ -147,7 +155,7 @@ module SOFTMAX#(
             calc_delay <= 1'd1;
             calc_start <= 1'd0;
             busy <= 1'd0;
-            is_aborted <= 1'd0;
+            is_aborted <= 1'd1;
             state <= S_MAX;
             cnt_idx <= 'd0;
             cnt_row <= 'd0;
@@ -158,7 +166,7 @@ module SOFTMAX#(
             DATA_OUT <= 'd0;
         end else begin
             calc_delay <= (EN) ? DO_CALC : calc_delay;
-            calc_start <= EN && DO_CALC && !calc_delay && MOD_RDY;
+            calc_start <= EN && DO_CALC && !calc_delay && start_ok;
 
             if(EN && busy) begin
                 case(state)

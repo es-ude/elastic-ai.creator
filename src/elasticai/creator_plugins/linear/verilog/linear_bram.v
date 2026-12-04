@@ -3,14 +3,15 @@
 // Engineer:        AE
 //
 // Create Date:     21.10.2026, 17:23:01
-// Last Change:     30.11.2026, 11:35:48
+// Last Change:     04.12.2026, 13:02:05
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Template of a BRAM-used linear / fully connected layer (only inference)
 // Target Devices:  FPGA
-// Tool Versions:   1v1
+// Tool Versions:   1v2
 // Processing:      Same interface as LINEAR_ARRAY, the rising edge of DO_CALC starts a run. DATA_IN has
 //                  to be stable during a run. DATA_VALID is low while EN is low. EN low during a run
 //                  aborts it, DATA_VALID stays low until the next complete run.
+//                  After reset, DATA_VALID stays low until the first complete run.
 //                  Weights and bias are streamed from one dual
 //                  port BRAM into the MAC without gaps. The bias is the last word of each neuron, so a
 //                  run takes SIZE_OUTPUT * (SIZE_INPUT / NUM_MULT + 1) + 2 cycles, which is one cycle
@@ -21,6 +22,9 @@
 //                  is high and no run is starting, PARAM_DIN is written to the address PARAM_ADR with
 //                  PARAM_WE on each posedge (also with EN low). Writes during a calculation are
 //                  ignored. Tie PARAM_WE to zero if unused.
+//                  NEXT_RDY is the MOD_RDY of the following layer. MOD_RDY is only high if this layer
+//                  and all following layers are ready, so the layers are chained without logic in between.
+//                  DO_CALC must not depend combinationally on MOD_RDY.
 // Dependencies:    MAC (BRAM) operator, BRAM_DUAL, multipliers (DSP, LUT)
 //
 // State: 	        Not tested!
@@ -56,6 +60,7 @@ module LINEAR_BRAM#(
     input wire EN,
     input wire DO_CALC,
     output wire MOD_RDY,
+    input wire NEXT_RDY,
     input wire signed [SIZE_INPUT* BITWIDTH-1:0] DATA_IN,
     output reg signed [SIZE_OUTPUT* BITWIDTH-1:0] DATA_OUT,
     output wire DATA_VALID,
@@ -76,6 +81,7 @@ module LINEAR_BRAM#(
     wire [BITWIDTH-1:0] mac_dout;
     wire mac_done, mac_busy, calc_trigger_ops, calc_init, clear_ops;
     reg calc_delay, calc_start, calc_start_dly, sample_mac, start_dropped;
+    wire rdy_own, start_ok;
     reg [$clog2(STOP_NEURON_CNT):0] cnt_ite;
     reg [$clog2(SIZE_OUTPUT):0] cnt_idx;
     wire [SIZE_OUTPUT * BITWIDTH-1:0] data_out_next;
@@ -89,8 +95,10 @@ module LINEAR_BRAM#(
     assign calc_trigger_ops = EN && calc_start;
     assign calc_init = calc_start || calc_start_dly;
     assign DATA_VALID = mac_done && !start_dropped && cnt_idx != SIZE_OUTPUT;
-    assign MOD_RDY = !mac_busy && cnt_idx != SIZE_OUTPUT;
-    assign write_params = MOD_RDY && !calc_trigger_ops && PARAM_WE;
+    assign rdy_own = !mac_busy && cnt_idx != SIZE_OUTPUT;
+    assign start_ok = rdy_own && NEXT_RDY;
+    assign MOD_RDY = start_ok && !calc_start && !(EN && DO_CALC && !calc_delay);
+    assign write_params = rdy_own && !calc_trigger_ops && PARAM_WE;
 
     generate
         if (SIZE_OUTPUT == 1) begin : g_single_output
@@ -160,13 +168,13 @@ module LINEAR_BRAM#(
             calc_start <= 1'd0;
             calc_start_dly <= 1'd0;
             sample_mac <= 1'd0;
-            start_dropped <= 1'd0;
+            start_dropped <= 1'd1;
             cnt_ite <= 'd0;
             cnt_idx <= 'd0;
             DATA_OUT <= 'd0;
         end else begin
             calc_delay <= (EN) ? DO_CALC : calc_delay;
-            calc_start <= EN && DO_CALC && !calc_delay && MOD_RDY;
+            calc_start <= EN && DO_CALC && !calc_delay && start_ok;
             start_dropped <= (calc_start && !EN) || (start_dropped && !calc_trigger_ops);
             calc_start_dly <= calc_start;
             DATA_OUT <= (sample_mac) ? data_out_next : DATA_OUT;

@@ -72,6 +72,7 @@ async def softmax_tb(
     dut.RSTN.value = 0
     dut.EN.value = 0
     dut.DO_CALC.value = 0
+    dut.NEXT_RDY.value = 1
     dut.DATA_IN.value = 0
     cocotb.start_soon(Clock(dut.CLK_SYS, PERIOD_NS, unit="ns").start())
     await ClockCycles(dut.CLK_SYS, 4)
@@ -91,7 +92,13 @@ async def softmax_tb(
     dut.DO_CALC.value = 0
     dut.EN.value = 1
     await ClockCycles(dut.CLK_SYS, 4)
-    assert dut.DATA_VALID.value == 1
+    assert dut.DATA_VALID.value == 0, "no valid result before the first run"
+    dut.DO_CALC.value = 1
+    await ClockCycles(dut.CLK_SYS, 2)
+    dut.DO_CALC.value = 0
+    while dut.DATA_VALID.value != 1:
+        await FallingEdge(dut.CLK_SYS)
+    await ClockCycles(dut.CLK_SYS, 2)
 
     await FallingEdge(dut.CLK_SYS)
     dut.DATA_IN.value = LogicArray(pack(data_in[0], bitwidth_in))
@@ -117,18 +124,19 @@ async def softmax_tb(
         await FallingEdge(dut.CLK_SYS)
         dut.DATA_IN.value = LogicArray(pack(data, bitwidth_in))
         dut.DO_CALC.value = 1
+        start = get_sim_time(unit="ns")
         if not hold_do_calc:
             await FallingEdge(dut.CLK_SYS)
             dut.DO_CALC.value = 0
-        await FallingEdge(dut.MOD_RDY)
-        start = get_sim_time(unit="ns")
 
         await RisingEdge(dut.DATA_VALID)
         stop = get_sim_time(unit="ns")
         await ReadOnly()
         result_at_valid = unpack(str(dut.DATA_OUT.value), bitwidth_out)
         assert result_at_valid == reference_out, f"input: {data}"
-        assert int(stop - start) // PERIOD_NS == cycles
+        assert int(stop - start) // PERIOD_NS == cycles + 1, (
+            "one cycle from DO_CALC to the start of the calculation"
+        )
 
         for _cycle in range(12):
             await ClockCycles(dut.CLK_SYS, 1)

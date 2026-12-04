@@ -19,20 +19,27 @@ class AvgPooling1d(Design):
         """Parameters for which the hardware computes the exact floor of the average.
 
         For a sequence length of 2^k a shift by k is exact. For other lengths
-        the zero points move all values into the non-negative range, where a
-        rounded up factor 2^shift / in_features gives exact results, if the
-        shift is large enough for the largest possible sum.
+        the zero points move all values into the non-negative range, where the
+        rounded up factor M_Q = ceil(2^shift / in_features) gives exact results
+        for all sums up to the largest one, if the rounding error
+        e = M_Q * in_features - 2^shift fulfills e * largest_sum < 2^shift.
+        The smallest such shift is taken, as it also gives the smallest M_Q.
         """
         length = self._in_features
         if length & (length - 1) == 0:
             return {"Z_X": 0, "Z_Y": 0, "M_Q": 1, "M_Q_SHIFT": length.bit_length() - 1}
         minimum = -(2 ** (self._total_bits - 1))
         largest_sum = length * (2**self._total_bits - 1)
-        shift = (largest_sum * length).bit_length()
+        shift = 0
+        while True:
+            factor = -(-(2**shift) // length)
+            if (factor * length - 2**shift) * largest_sum < 2**shift:
+                break
+            shift += 1
         return {
             "Z_X": minimum,
             "Z_Y": minimum,
-            "M_Q": -(-(2**shift) // length),  # ceil(2^shift / length)
+            "M_Q": factor,
             "M_Q_SHIFT": shift,
         }
 
