@@ -85,7 +85,7 @@ async def batchnorm_linear_bram_tb(
         result = reconstruct_results(bitwidth=bitwidth, result=dut.DATA_OUT.value)
         num_clocks = (t1 - t0) / period_clk
         await ClockCycles(dut.CLK_SYS, 8)
-        assert int(num_clocks) == size_output * (size_input // num_mult + 1) + 2
+        assert int(num_clocks) == size_output * size_input // num_mult + 2
         cnt = error_count_outside_tolerance(
             result=result, expected=expected_batch, tol=0
         )
@@ -101,6 +101,7 @@ async def batchnorm_linear_bram_tb(
         (8, 1, 4, 2, 1),
         (8, 3, 8, 2, 1),
         (12, 5, 40, 8, 2),
+        (12, 5, 40, 8, 4),
         (12, 10, 128, 64, 2),
     ],
 )
@@ -146,7 +147,6 @@ def test_codesign(
     assert files_available == [
         "bram_dual.v",
         "linear_bram_1.v",
-        "mac_bram.v",
         "mac_core.v",
         "mult_dsp_signed.v",
     ]

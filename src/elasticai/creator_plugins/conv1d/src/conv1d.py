@@ -21,8 +21,6 @@ _PARAMETERS = (
     "BITS_SCALE_BIAS",
     "BITS_SCALE_DOUT",
 )
-_LOCALPARAMS = ("BITS_OVERSIZE", "BIAS", "WEIGHTS")
-_DEFAULTS = {"BITS_OVERSIZE": "$clog2(SIZE_WINDOW + 1)"}
 
 
 def check_parameters(params: Mapping[str, object]) -> None:
@@ -53,17 +51,22 @@ def check_parameters(params: Mapping[str, object]) -> None:
             raise ValueError(f"{name} has to be between 0 and BITWIDTH - 1")
 
 
-@type_handler_iterable()
-def conv1d_array(impl: DataGraph, _: Registry) -> Iterable[Code]:
+def _generate(
+    impl: DataGraph,
+    path2file: str,
+    parameters: tuple[str, ...],
+    localparams: tuple[str, ...],
+    overrides: Mapping[str, object],
+) -> Iterable[Code]:
     check_parameters(impl.attributes)
     package_path = "elasticai.creator_plugins.conv1d"
-    path2file = "verilog/conv1d_array.v"
 
     director = TemplateDirector()
-    for name in _PARAMETERS:
+    for name in parameters:
         director.parameter(name)
-    for name in _LOCALPARAMS:
-        director.localparam(name)
+    for name in localparams:
+        if name in impl.attributes:
+            director.localparam(name)
     template = (
         director.add_module_name()
         .set_prototype("\n".join(read_text(package_path, path2file)))
@@ -76,7 +79,29 @@ def conv1d_array(impl: DataGraph, _: Registry) -> Iterable[Code]:
             template.substitute(
                 module_name=impl.attributes["name"].upper(),
                 date_copy_created=datetime.now().strftime("%m/%d/%Y, %H:%M:%S"),
-                **(_DEFAULTS | dict(impl.attributes)),
+                **(dict(impl.attributes) | dict(overrides)),
             ),
         )
     ]
+
+
+@type_handler_iterable()
+def conv1d_array(impl: DataGraph, _: Registry) -> Iterable[Code]:
+    return _generate(
+        impl,
+        "verilog/conv1d_array.v",
+        _PARAMETERS,
+        ("BITS_OVERSIZE", "BIAS", "WEIGHTS"),
+        {},
+    )
+
+
+@type_handler_iterable()
+def conv1d_bram(impl: DataGraph, _: Registry) -> Iterable[Code]:
+    return _generate(
+        impl,
+        "verilog/conv1d_bram.v",
+        _PARAMETERS + ("BRAM_PATH",),
+        ("BITS_OVERSIZE",),
+        {"BRAM_PATH": f'"{impl.attributes.get("BRAM_PATH", "")}"'},
+    )

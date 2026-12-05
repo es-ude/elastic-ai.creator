@@ -91,6 +91,10 @@ async def conv1d_tb(
     dut.DO_CALC.value = 0
     dut.NEXT_RDY.value = 1
     dut.DATA_IN.value = 0
+    if hasattr(dut, "PARAM_WE"):
+        dut.PARAM_WE.value = 0
+        dut.PARAM_ADR.value = 0
+        dut.PARAM_DIN.value = 0
     cocotb.start_soon(Clock(dut.CLK_SYS, PERIOD_NS, unit="ns").start())
     await ClockCycles(dut.CLK_SYS, 4)
     for idx in range(8):

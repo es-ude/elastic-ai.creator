@@ -19,7 +19,7 @@ def test_design_export_estimates_bits_oversize(tmp_path) -> None:
     assert "localparam integer BITS_OVERSIZE = 2;\n" in code
 
 
-@pytest.mark.parametrize("num_mult", [1, 2])
+@pytest.mark.parametrize("num_mult", [1, 2, 4])
 def test_export_with_bram_flag(tmp_path, num_mult: int) -> None:
     layer = Linear(in_features=4, out_features=3, total_bits=8, frac_bits=4)
     layer.create_design("fc").save_to(
@@ -30,7 +30,6 @@ def test_export_with_bram_flag(tmp_path, num_mult: int) -> None:
         "bram_dual.v",
         "fc_params.mem",
         "linear_bram_fc.v",
-        "mac_bram.v",
         "mac_core.v",
         "mult_dsp_signed.v",
     ]

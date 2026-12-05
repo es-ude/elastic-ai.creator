@@ -11,21 +11,21 @@
 // Processing:      Same behaviour as LINEAR_ARRAY_PIPELINED: DATA_OUT is an own register which keeps
 //                  the last complete result. DATA_VALID is low while EN is low and after an aborted run.
 //                  After reset, DATA_VALID stays low until the first complete run.
-//                  A run takes one cycle per neuron more than LINEAR_ARRAY_PIPELINED.
+//                  A run takes as many cycles as LINEAR_ARRAY_PIPELINED.
 //                  Weights and bias are changed through the PARAM_* ports while the layer inside is idle
 //                  and no run is starting, see linear_bram.
 //                  NEXT_RDY is the MOD_RDY of the following layer. A finished result is kept inside until
 //                  NEXT_RDY is high, then it is taken into DATA_OUT and DATA_VALID rises. Meanwhile this layer
 //                  can compute the next input, so the layers work independent of each other.
 //                  DO_CALC must not depend combinationally on MOD_RDY.
-// Dependencies:    linear_bram, MAC (BRAM) operator, BRAM_DUAL, multipliers (DSP, LUT)
+// Dependencies:    linear_bram, MAC core, BRAM_DUAL, multipliers (DSP, LUT)
 //
 // State: 	        Not tested!
 // Improvements:    None
 // Parameters:      BITWIDTH        --> Bitwidth of input data
 //                  SIZE_INPUT      --> Number of input values (divisible by NUM_MULT)
 //                  SIZE_OUTPUT     --> Number of output values (=number of neurons)
-//                  NUM_MULT        --> Number of multiplier units used in the MAC (1 or 2)
+//                  NUM_MULT        --> Number of multiplier units used in the MAC
 //                  BITS_SCALE_BIAS --> Bits for left-shifting the input bias value (to apply FxP)
 //                  BITS_SCALE_DOUT --> Bits for right-shifting the output value (to apply FxP)
 //////////////////////////////////////////////////////////////////////////////////
@@ -49,8 +49,8 @@ module LINEAR_BRAM_PIPELINED#(
     output reg signed [SIZE_OUTPUT* BITWIDTH-1:0] DATA_OUT,
     output wire DATA_VALID,
     input wire PARAM_WE,
-    input wire [$clog2(SIZE_OUTPUT * (SIZE_INPUT + NUM_MULT))-1:0] PARAM_ADR,
-    input wire [BITWIDTH-1:0] PARAM_DIN
+    input wire [$clog2(SIZE_OUTPUT * SIZE_INPUT / NUM_MULT + 1 + SIZE_OUTPUT)-1:0] PARAM_ADR,
+    input wire [NUM_MULT*BITWIDTH-1:0] PARAM_DIN
 );
 
     wire [SIZE_OUTPUT* BITWIDTH-1:0] linear_dout;

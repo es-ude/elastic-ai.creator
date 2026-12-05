@@ -47,10 +47,13 @@ def build_parameter_memory(
 ) -> list[int]:
     """Words of the BRAM of LINEAR_BRAM as unsigned integers in address order.
 
-    weights has one row per neuron, in the order of the software layer. As for
-    WEIGHTS and BIAS of LINEAR_ARRAY, the last row and the last value of a row
-    come first in hardware. Each neuron ends with its bias, followed by an unused
-    word if num_mult is 2.
+    :param weights: One row per neuron, in the order of the software layer
+    :param bias: One value per neuron, in the order of the software layer
+    :param bitwidth: Bitwidth of a single value
+    :param num_mult: Number of multipliers, a word holds num_mult consecutive weights and
+        the weight of multiplier k sits at bits [k * bitwidth +: bitwidth]
+    :return: The weight words of all neurons, one zero word and one word per bias.
+        As for WEIGHTS and BIAS of LINEAR_ARRAY, the last value comes first in hardware.
     """
     minimum, maximum = -(1 << (bitwidth - 1)), (1 << (bitwidth - 1)) - 1
 
@@ -61,15 +64,17 @@ def build_parameter_memory(
 
     if len(weights) != len(bias):
         raise ValueError("weights and bias need one entry per neuron")
-    words: list[int] = []
-    for row, offset in zip(reversed(weights), reversed(bias)):
-        words += [to_word(value) for value in reversed(row)]
-        words += [to_word(offset)] + [0] * (num_mult - 1)
-    return words
+    flat = [to_word(value) for row in reversed(weights) for value in reversed(row)]
+    if len(flat) % num_mult != 0:
+        raise ValueError("The number of inputs has to be divisible by num_mult")
+    words = [
+        sum(flat[i + k] << (k * bitwidth) for k in range(num_mult))
+        for i in range(0, len(flat), num_mult)
+    ]
+    return words + [0] + [to_word(value) for value in reversed(bias)]
 
 
 def _verilog_values(array: str) -> list[str]:
-    """Values of a Verilog concatenation, the value at the LSB first."""
     content = array.strip().removeprefix("{").removesuffix("}")
     return [value.strip() for value in reversed(content.split(",")) if value.strip()]
 
@@ -109,92 +114,97 @@ def load_and_plugin(
     packages: list,
     path2save: str | Path = get_path_to_build() / "build",
     path2shared: str | Path | None = None,
+    use_lut_mult: bool = False,
 ) -> None:
     """Writes a linear module and the modules it instantiates.
 
-    For linear_array weights and bias go into the LUTROM_DUAL module
-    lutrom_dual_port_<id>_params, which is written to path2save. The layout is
-    the one of build_parameter_memory. Port A reads NUM_MULT weights per cycle,
-    port B the bias of the current neuron.
+    For linear_array the weights (all neurons one after the other, read word-wise
+    with NUM_MULT values) and the bias (one value per neuron) go into two
+    LUTROM_SINGLE modules, lutrom_single_port_<id>_weights and lutrom_single_port_<id>_bias,
+    which are written to path2save. The layer uses the MAC_CORE directly, so no MAC
+    module is written.
 
+    :param type: linear_array, linear_array_pipelined, linear_bram or
+        linear_bram_pipelined
+    :param id: Identifier, the files and modules carry it as suffix
+    :param params: Parameters of the module
+    :param packages: Plugin packages which provide the type, e.g. ["linear"]
+    :param path2save: Folder of the generated files
     :param path2shared: Folder for the instantiated modules, which are the same
         for all linear layers (default: path2save)
+    :param use_lut_mult: False: the multipliers use the DSP slices (mult_dsp_signed), True:
+        only logic cells (mult_lut_signed, ADDER_FULL and ADDER_HALF are written with it)
     """
+    multiplier = "mult_lut_signed" if use_lut_mult else "mult_dsp_signed"
     shared_dir = path2save if path2shared is None else path2shared
 
     if type == "linear_array":
-        rom_id = f"{id}_params"
+        weights_id, bias_id = f"{id}_weights", f"{id}_bias"
         _load_and_plugin(
-            type="lutrom_dual_port",
-            id=rom_id,
+            type="lutrom_single_port",
+            id=weights_id,
             params={
                 "BITWIDTH": params["BITWIDTH"],
-                "ROMWIDTH": (params["SIZE_INPUT"] + params["NUM_MULT"])
-                * params["SIZE_OUTPUT"],
-                "NUM_PARALLEL_A": params["NUM_MULT"],
-                "ALIGNED_A": 1,
-                "NUM_PARALLEL_B": 1,
-                "ALIGNED_B": 0,
-                "LUTROM_DATA": parameter_rom_content(
-                    weights=params["WEIGHTS"],
-                    bias=params["BIAS"],
-                    bitwidth=params["BITWIDTH"],
-                    size_input=params["SIZE_INPUT"],
-                    size_output=params["SIZE_OUTPUT"],
-                    num_mult=params["NUM_MULT"],
-                ),
+                "ROMWIDTH": params["SIZE_INPUT"] * params["SIZE_OUTPUT"],
+                "NUM_PARALLEL": params["NUM_MULT"],
+                "ALIGNED": 1,
+                "LUTROM_DATA": params["WEIGHTS"],
+            },
+            packages=["bram"],
+            path2save=path2save,
+        )
+        _load_and_plugin(
+            type="lutrom_single_port",
+            id=bias_id,
+            params={
+                "BITWIDTH": params["BITWIDTH"],
+                "ROMWIDTH": params["SIZE_OUTPUT"],
+                "NUM_PARALLEL": 1,
+                "ALIGNED": 0,
+                "LUTROM_DATA": params["BIAS"],
             },
             packages=["bram"],
             path2save=path2save,
         )
         params = {k: v for k, v in params.items() if k not in ("WEIGHTS", "BIAS")} | {
-            "ROM_MODULE": f"lutrom_dual_port_{rom_id}".upper()
+            "ROM_MODULE_WEIGHTS": f"lutrom_single_port_{weights_id}".upper(),
+            "ROM_MODULE_BIAS": f"lutrom_single_port_{bias_id}".upper(),
         }
     _load_and_plugin(
         type=type, id=id, params=params, packages=packages, path2save=path2save
     )
-    mac_params = {
-        key: params[key]
-        for key in (
-            "BITWIDTH",
-            "NUM_MULT",
-            "SIZE_INPUT",
-            "BITS_SCALE_BIAS",
-            "BITS_SCALE_DOUT",
+    if type in ("linear_array", "linear_array_pipelined"):
+        _load_and_plugin(
+            type=multiplier,
+            id="",
+            params={"BITWIDTH": params["BITWIDTH"]},
+            packages=["multipliers", "mac"]
+            + (["adders"] if "lut" in multiplier else []),
+            path2save=shared_dir,
         )
-    }
+        return
     if type in ("linear_bram", "linear_bram_pipelined"):
-        num_groups_neuron = params["SIZE_INPUT"] // params["NUM_MULT"] + 1
-        num_mac_words = params["SIZE_OUTPUT"] * num_groups_neuron
-        mac_type = "mac_bram"
-        mac_params["INDEX_BITWIDTH"] = (num_mac_words - 1).bit_length()
+        num_words = (
+            params["SIZE_OUTPUT"] * params["SIZE_INPUT"] // params["NUM_MULT"]
+            + 1
+            + params["SIZE_OUTPUT"]
+        )
         _load_and_plugin(
             type="bram_dual_port",
             id="",
             params={
-                "BITWIDTH": params["BITWIDTH"],
-                "RAMWIDTH": num_mac_words * params["NUM_MULT"],
+                "BITWIDTH": params["BITWIDTH"] * params["NUM_MULT"],
+                "RAMWIDTH": num_words,
                 "DATAFILE": '""',
             },
             packages=["bram"],
             path2save=shared_dir,
             module_name="bram_dual",
         )
-    else:
-        mac_type = "mac_array"
     _load_and_plugin(
-        type=mac_type,
+        type=multiplier,
         id="",
-        params=mac_params,
-        packages=["mac"],
-        path2save=shared_dir,
-    )
-    _load_and_plugin(
-        type="mult_dsp_signed",
-        id="",
-        params={
-            "BITWIDTH": params["BITWIDTH"],
-        },
-        packages=["multipliers"],
+        params={"BITWIDTH": params["BITWIDTH"]},
+        packages=["multipliers", "mac"] + (["adders"] if "lut" in multiplier else []),
         path2save=shared_dir,
     )

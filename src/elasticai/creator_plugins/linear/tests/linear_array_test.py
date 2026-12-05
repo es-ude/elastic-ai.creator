@@ -13,7 +13,7 @@ from elasticai.creator.testing import (
     all_within_tolerance,
     eai_testbench,
 )
-from elasticai.creator_plugins import bram, linear, mac, multipliers
+from elasticai.creator_plugins import linear, mac, multipliers
 
 
 def model_linear_layer(
@@ -51,23 +51,25 @@ def model_linear_layer(
     return sum
 
 
-def read_param_rom(
-    dut, bitwidth: int, size_input: int, size_output: int, num_mult: int
-) -> tuple[LogicArray, LogicArray]:
-    """Bias and weights from PARAM_ROM, sorted as in the BRAM of LINEAR_BRAM."""
-    bits = str(dut.PARAM_ROM.LUTROM_DATA.value)
+def rom_values(rom, bitwidth: int) -> list[str]:
+    """Values of a LUTROM_SINGLE as binary strings, the first value first."""
+    bits = str(rom.LUTROM_DATA.value)
     num_values = len(bits) // bitwidth
-    values = [
+    return [
         bits[(num_values - 1 - idx) * bitwidth : (num_values - idx) * bitwidth]
         for idx in range(num_values)
     ]
-    block = size_input + num_mult
-    weights = [
-        values[neuron * block + k]
-        for neuron in range(size_output)
-        for k in range(size_input)
-    ]
-    bias = [values[neuron * block + size_input] for neuron in range(size_output)]
+
+
+def read_param_rom(
+    dut, bitwidth: int, size_input: int, size_output: int, num_mult: int
+) -> tuple[LogicArray, LogicArray]:
+    """Bias from BIAS_ROM and weights from WEIGHT_ROM (neuron after neuron, no gaps).
+
+    num_mult is not needed, the weights are read word-wise by the layer only.
+    """
+    weights = rom_values(dut.WEIGHT_ROM, bitwidth)[: size_input * size_output]
+    bias = rom_values(dut.BIAS_ROM, bitwidth)[:size_output]
     return LogicArray("".join(reversed(bias))), LogicArray("".join(reversed(weights)))
 
 
@@ -181,13 +183,36 @@ def test_template(
             "expected_in": [],
         }
     )
+    from elasticai.creator_plugins.linear.utils import _load_and_plugin
+
+    build_dir = cocotb_test_fixture.get_artifact_dir() / "verilog"
+    conv = int_converter(total_bits=bitwidth, signed=True)
+    for name, size, num_parallel, aligned in (
+        ("weights", size_input * size_output, num_mult, 1),
+        ("bias", size_output, 1, 0),
+    ):
+        _load_and_plugin(
+            type="lutrom_single_port",
+            id="",
+            params={
+                "BITWIDTH": bitwidth,
+                "ROMWIDTH": size,
+                "NUM_PARALLEL": num_parallel,
+                "ALIGNED": aligned,
+                "LUTROM_DATA": conv.integer_to_decimal_string_array_verilog(
+                    [(idx % 7) - 3 for idx in range(size)]
+                ),
+            },
+            packages=["bram"],
+            path2save=build_dir,
+            module_name=f"lutrom_{name}",
+        )
     cocotb_test_fixture.set_top_module_name("LINEAR_ARRAY")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_package(linear, "verilog/linear_array.v")
-    cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_array.v")
     cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_core.v")
-    cocotb_test_fixture.add_srcs_from_package(bram, "verilog/lutrom_dual_port.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
+    cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
     cocotb_test_fixture.run(
         params={
             "BITWIDTH": bitwidth,
@@ -252,8 +277,8 @@ def test_build(
     files_available.sort()
     assert files_available == [
         "linear_array_0.v",
-        "lutrom_dual_port_0_params.v",
-        "mac_array.v",
+        "lutrom_single_port_0_bias.v",
+        "lutrom_single_port_0_weights.v",
         "mac_core.v",
         "mult_dsp_signed.v",
     ]

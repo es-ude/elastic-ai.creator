@@ -152,8 +152,8 @@ def test_codesign(
     files_available.sort()
     assert files_available == [
         "linear_array_1.v",
-        "lutrom_dual_port_1_params.v",
-        "mac_array.v",
+        "lutrom_single_port_1_bias.v",
+        "lutrom_single_port_1_weights.v",
         "mac_core.v",
         "mult_dsp_signed.v",
     ]
