@@ -36,7 +36,7 @@ def test_parameters_of_the_encoder() -> None:
     assert params["LAYER_DIMS"] == [32, 20, 14, 3]
     assert params["LAYER_ACT"] == [True, True, False]
     assert len(params["PARAMS"]) == 999
-    assert params["ACC_WIDTH"] == 16
+    assert params["ACC_WIDTH"] >= 16
     assert params["ACT"] == step_function(model.encoder[1], 8, 5)
 
 

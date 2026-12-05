@@ -38,7 +38,9 @@ def test_engine_with_parameters_in_a_rom_is_written_to_one_folder(
 ) -> None:
     create_model().create_engine("net", num_mult=4).save_to(tmp_path, take_vhdl=False)
     assert file_names(tmp_path) == [
-        "lutrom_single_port_net_param.v",
+        "lutrom_single_port_net_bias.v",
+        "lutrom_single_port_net_weights.v",
+        "mac_core.v",
         "mlp_engine_array_net.v",
         "mult_dsp_signed.v",
         "precomputed_scalar_net_act.v",
@@ -57,7 +59,7 @@ def test_engine_has_the_interface_of_a_layer(tmp_path: Path) -> None:
 
 def test_engine_with_bram_shares_multiplier_and_memory_module(tmp_path: Path) -> None:
     engine = create_model().create_engine(
-        "net", use_bram=True, use_dsp=False, num_mult=2
+        "net", use_bram=True, use_lut_mult=True, num_mult=2
     )
     shared = tmp_path / "shared"
     engine.save_to(tmp_path / "net", take_vhdl=False, shared_destination=shared)
@@ -70,6 +72,7 @@ def test_engine_with_bram_shares_multiplier_and_memory_module(tmp_path: Path) ->
         "adder_full.v",
         "adder_half.v",
         "bram_dual.v",
+        "mac_core.v",
         "mult_lut_signed.v",
     ]
 

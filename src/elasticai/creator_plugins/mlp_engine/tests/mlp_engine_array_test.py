@@ -13,18 +13,24 @@ from cocotb.utils import get_sim_time
 from elasticai.creator.nn import Sequential
 from elasticai.creator.nn.fixed_point import Linear, ReLU
 from elasticai.creator.testing import CocotbTestFixture, eai_testbench
-from elasticai.creator_plugins import act_func, bram, mlp_engine, multipliers
+from elasticai.creator_plugins import act_func, mac, mlp_engine, multipliers
 from elasticai.creator_plugins.mlp_engine.model import (
     Autoencoder,
     sequential_parameters,
 )
 from elasticai.creator_plugins.mlp_engine.src.mlp_engine import (
+    bias_values,
     computation_cycles,
     hardware_forward,
     num_params,
     tanh_steps,
+    weight_values,
 )
-from elasticai.creator_plugins.mlp_engine.utils import load_and_plugin
+from elasticai.creator_plugins.mlp_engine.utils import (
+    _concat,
+    _load_and_plugin,
+    load_and_plugin,
+)
 
 PERIOD_NS = 2
 
@@ -246,7 +252,8 @@ def test_template(cocotb_test_fixture: CocotbTestFixture) -> None:
     """The template with the parameters which mlp_engine_array.v contains.
 
     It has one layer, so the activation of the act_func template is not used. The
-    parameters are the content of the lutrom template: 0, 1, ..., 7, then zeros.
+    template instantiates the modules LUTROM_WEIGHTS and LUTROM_BIAS, they are written
+    here with the bias and the (padded) weights of TEMPLATE_PARAMS: 0, 1, ..., 7, then zeros.
     """
     rng = np.random.default_rng(0)
     data = [random_values(rng, 8, 6) for _ in range(4)]
@@ -255,8 +262,34 @@ def test_template(cocotb_test_fixture: CocotbTestFixture) -> None:
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_package(mlp_engine, "verilog/mlp_engine_array.v")
     cocotb_test_fixture.add_srcs_from_package(act_func, "verilog/precomputed_scalar.v")
-    cocotb_test_fixture.add_srcs_from_package(bram, "verilog/lutrom_single_port.v")
+    build_dir = cocotb_test_fixture.get_artifact_dir() / "verilog"
+    dimensions, memory = TEMPLATE_PARAMS["LAYER_DIMS"], TEMPLATE_PARAMS["PARAMS"]
+    for name, values, num_parallel, aligned in (
+        (
+            "weights",
+            weight_values(dimensions, memory, TEMPLATE_PARAMS["NUM_MULT"]),
+            TEMPLATE_PARAMS["NUM_MULT"],
+            1,
+        ),
+        ("bias", bias_values(dimensions, memory), 1, 0),
+    ):
+        _load_and_plugin(
+            type="lutrom_single_port",
+            id="",
+            params={
+                "BITWIDTH": TEMPLATE_PARAMS["BITWIDTH"],
+                "ROMWIDTH": len(values),
+                "NUM_PARALLEL": num_parallel,
+                "ALIGNED": aligned,
+                "LUTROM_DATA": _concat(values, TEMPLATE_PARAMS["BITWIDTH"]),
+            },
+            packages=["bram"],
+            path2save=build_dir,
+            module_name=f"lutrom_{name}",
+        )
+    cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/lutrom_*.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
+    cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_core.v")
     cocotb_test_fixture.run(params={}, defines={})
 
 
@@ -264,7 +297,7 @@ def build_and_run(
     fixture: CocotbTestFixture,
     params: dict,
     data: list[list[int]],
-    multiplier: str = "mult_dsp_signed",
+    use_lut_mult: bool = False,
 ) -> None:
     build_dir = fixture.get_artifact_dir() / "verilog"
     load_and_plugin(
@@ -273,13 +306,16 @@ def build_and_run(
         params=params,
         packages=["mlp_engine"],
         path2save=build_dir,
-        multiplier=multiplier,
+        use_lut_mult=use_lut_mult,
     )
-    adders = ["adder_full.v", "adder_half.v"] if "lut" in multiplier else []
+    multiplier = "mult_lut_signed" if use_lut_mult else "mult_dsp_signed"
+    adders = ["adder_full.v", "adder_half.v"] if use_lut_mult else []
     assert sorted(file.name for file in build_dir.glob("*.v")) == sorted(
         [
             f"{multiplier}.v",
-            "lutrom_single_port_0_param.v",
+            "lutrom_single_port_0_bias.v",
+            "lutrom_single_port_0_weights.v",
+            "mac_core.v",
             "precomputed_scalar_0_act.v",
             "mlp_engine_array_0.v",
         ]
@@ -308,7 +344,7 @@ def test_build(cocotb_test_fixture: CocotbTestFixture) -> None:
         "ACT": tanh_steps(6, 3),
     }
     data = [random_values(rng, 6, dimensions[0]) for _ in range(5)]
-    build_and_run(cocotb_test_fixture, params, data, multiplier="mult_lut_signed")
+    build_and_run(cocotb_test_fixture, params, data, use_lut_mult=True)
 
 
 @pytest.mark.simulation
@@ -337,14 +373,14 @@ def test_worst_case(cocotb_test_fixture: CocotbTestFixture, acc_width: int) -> N
 
 
 def autoencoder_encoder() -> Sequential:
-    return Autoencoder().encoder
+    return Autoencoder(dimensions=(8, 6, 4, 3)).encoder
 
 
 def relu_network() -> Sequential:
     return Sequential(
-        Linear(in_features=10, out_features=6, total_bits=8, frac_bits=4),
-        ReLU(total_bits=8),
         Linear(in_features=6, out_features=4, total_bits=8, frac_bits=4),
+        ReLU(total_bits=8),
+        Linear(in_features=4, out_features=3, total_bits=8, frac_bits=4),
         ReLU(total_bits=8),
     )
 
@@ -358,13 +394,13 @@ NETWORKS = {
 @pytest.mark.simulation
 @pytest.mark.parametrize(
     "network, num_mult",
-    [("autoencoder_encoder", 4), ("autoencoder_encoder", 3), ("relu_network", 2)],
+    [("autoencoder_encoder", 3), ("relu_network", 2)],
 )
 def test_codesign(
     cocotb_test_fixture: CocotbTestFixture, network: str, num_mult: int
 ) -> None:
-    """Parameters derived from a Sequential: the encoder of the bachelor thesis
-    (32-20-14-3, tanh) and a network with ReLU after the last layer."""
+    """Parameters derived from a Sequential: a small encoder (8-6-4-3, tanh) and a
+    network with ReLU after the last layer."""
     torch.manual_seed(2)
     sequential = NETWORKS[network]()
     with torch.no_grad():

@@ -19,7 +19,7 @@ class MlpEngineDesign(Design):
         name: str,
         num_mult: int = 4,
         use_bram: bool = False,
-        use_dsp: bool = True,
+        use_lut_mult: bool = False,
         acc_width: int | None = None,
         activation: tuple[list[int], list[int]] | None = None,
     ) -> None:
@@ -30,15 +30,16 @@ class MlpEngineDesign(Design):
         :param name:        Name of the engine, the generated files and modules
                             carry it as suffix
         :param num_mult:    Number of multipliers of the engine
-        :param use_bram:    Parameters in a dual port BRAM (num_mult of 1 or 2)
+        :param use_bram:    Parameters in a dual port BRAM (NUM_MULT values per word)
                             instead of a ROM of logic cells
-        :param use_dsp:     Multipliers in DSP slices instead of logic cells
-        :param acc_width:   Bits of the accumulator (default 2 * total_bits)
+        :param use_lut_mult: Multipliers in logic cells instead of DSP slices
+        :param acc_width:   Bits of the accumulator, at least 2 * total_bits (default:
+                        2 * total_bits plus the oversize estimated from the weights)
         :param activation:  Step function which replaces the first activation
         """
         super().__init__(name)
         self._memory = "bram" if use_bram else "array"
-        self._multiplier = "mult_dsp_signed" if use_dsp else "mult_lut_signed"
+        self._use_lut_mult = use_lut_mult
         self._params: dict[str, Any] = sequential_parameters(
             sequential, num_mult=num_mult, acc_width=acc_width, activation=activation
         )
@@ -70,6 +71,11 @@ class MlpEngineDesign(Design):
 
         The multiplier (and the adders or the BRAM) are the same for all engines
         and go to shared_destination, which is destination by default.
+
+        :param destination: Folder of the generated files (pathlib.Path)
+        :param take_vhdl: Has to be False, the MLP engine exists only in Verilog
+        :param shared_destination: Folder for the multiplier, the adders and the BRAM
+            (default: destination)
         """
         if take_vhdl:
             raise NotImplementedError("The MLP engine exists only in Verilog")
@@ -81,7 +87,7 @@ class MlpEngineDesign(Design):
             params=self._params,
             packages=["mlp_engine"],
             path2save=destination,
-            multiplier=self._multiplier,
+            use_lut_mult=self._use_lut_mult,
             path2shared=shared_destination,
         )
 

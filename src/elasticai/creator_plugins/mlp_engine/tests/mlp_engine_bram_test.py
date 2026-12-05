@@ -5,9 +5,10 @@ import torch
 from cocotb.triggers import FallingEdge
 
 from elasticai.creator.testing import CocotbTestFixture, eai_testbench
-from elasticai.creator_plugins import act_func, bram, mlp_engine, multipliers
+from elasticai.creator_plugins import act_func, bram, mac, mlp_engine, multipliers
 from elasticai.creator_plugins.mlp_engine.model import sequential_parameters
 from elasticai.creator_plugins.mlp_engine.src.mlp_engine import (
+    bram_words,
     hardware_forward,
     num_params,
     tanh_steps,
@@ -33,13 +34,14 @@ async def mlp_engine_bram_tb(
     expected: list[list[int]],
     cycles: int,
     param_words: list[int],
+    word_bits: int = 0,
     **_,
 ):
     async def write_parameters() -> None:
         for address, word in enumerate(param_words):
             await FallingEdge(dut.CLK_SYS)
             dut.PARAM_ADR.value = address
-            dut.PARAM_DIN.value = word % 2**bitwidth_in
+            dut.PARAM_DIN.value = word % 2 ** (word_bits or bitwidth_in)
             dut.PARAM_WE.value = 1
         await FallingEdge(dut.CLK_SYS)
         dut.PARAM_WE.value = 0
@@ -66,19 +68,25 @@ def test_template(cocotb_test_fixture: CocotbTestFixture) -> None:
     It has one layer, so the activation of the act_func template is not used.
     """
     rng = np.random.default_rng(0)
-    params = TEMPLATE_PARAMS | {
-        "NUM_MULT": 2,
-        "PARAMS": random_values(rng, 8, num_params(TEMPLATE_PARAMS["LAYER_DIMS"])),
-    }
-    data = [random_values(rng, 8, 6) for _ in range(4)]
+    bitwidth, num_mult = 8, 4
+    dimensions: list[int] = list(TEMPLATE_PARAMS["LAYER_DIMS"])
+    memory = random_values(rng, bitwidth, num_params(dimensions))
+    params = TEMPLATE_PARAMS | {"NUM_MULT": num_mult, "PARAMS": memory}
+    data = [random_values(rng, bitwidth, 6) for _ in range(4)]
     write_testdata(cocotb_test_fixture, params, data)
-    cocotb_test_fixture.write({"param_words": params["PARAMS"]})
+    cocotb_test_fixture.write(
+        {
+            "param_words": bram_words(dimensions, memory, bitwidth, num_mult),
+            "word_bits": bitwidth * num_mult,
+        }
+    )
     cocotb_test_fixture.set_top_module_name("MLP_ENGINE_BRAM")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_package(mlp_engine, "verilog/mlp_engine_bram.v")
     cocotb_test_fixture.add_srcs_from_package(act_func, "verilog/precomputed_scalar.v")
     cocotb_test_fixture.add_srcs_from_package(bram, "verilog/bram_dual_port.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
+    cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_core.v")
     cocotb_test_fixture.run(params={}, defines={})
 
 
@@ -86,7 +94,7 @@ def build_and_run(
     fixture: CocotbTestFixture,
     params: dict,
     data: list[list[int]],
-    multiplier: str = "mult_dsp_signed",
+    use_lut_mult: bool = False,
     param_words: list[int] | None = None,
 ) -> None:
     """Preloads params["PARAMS"], param_words are written through the PARAM ports."""
@@ -97,14 +105,16 @@ def build_and_run(
         params=params,
         packages=["mlp_engine"],
         path2save=build_dir,
-        multiplier=multiplier,
+        use_lut_mult=use_lut_mult,
         bram_path="verilog/mlp_engine_bram_0_params.mem",
     )
-    adders = ["adder_full.v", "adder_half.v"] if "lut" in multiplier else []
+    multiplier = "mult_lut_signed" if use_lut_mult else "mult_dsp_signed"
+    adders = ["adder_full.v", "adder_half.v"] if use_lut_mult else []
     assert sorted(file.name for file in build_dir.glob("*.v")) == sorted(
         [
             f"{multiplier}.v",
             "bram_dual.v",
+            "mac_core.v",
             "precomputed_scalar_0_act.v",
             "mlp_engine_bram_0.v",
         ]
@@ -113,7 +123,17 @@ def build_and_run(
     assert (build_dir / "mlp_engine_bram_0_params.mem").is_file()
     active = params if param_words is None else params | {"PARAMS": param_words}
     write_testdata(fixture, active, data)
-    fixture.write({"param_words": param_words or []})
+    bits = params["BITWIDTH"]
+    fixture.write(
+        {
+            "param_words": bram_words(
+                params["LAYER_DIMS"], param_words, bits, params["NUM_MULT"]
+            )
+            if param_words
+            else [],
+            "word_bits": bits * params["NUM_MULT"],
+        }
+    )
     fixture.set_top_module_name("MLP_ENGINE_BRAM_0")
     fixture.clear_srcs()
     fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
@@ -121,7 +141,9 @@ def build_and_run(
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("num_mult, overwrite", [(1, False), (2, False), (2, True)])
+@pytest.mark.parametrize(
+    "num_mult, overwrite", [(1, False), (2, False), (2, True), (4, False), (4, True)]
+)
 def test_build(
     cocotb_test_fixture: CocotbTestFixture, num_mult: int, overwrite: bool
 ) -> None:
@@ -147,7 +169,7 @@ def test_build(
         cocotb_test_fixture,
         params,
         data,
-        multiplier="mult_lut_signed",
+        use_lut_mult=True,
         param_words=param_words,
     )
 
@@ -155,12 +177,11 @@ def test_build(
 @pytest.mark.simulation
 @pytest.mark.parametrize(
     "network, num_mult",
-    [("autoencoder_encoder", 2), ("autoencoder_encoder", 1), ("relu_network", 2)],
+    [("autoencoder_encoder", 2), ("relu_network", 2), ("relu_network", 4)],
 )
 def test_codesign(
     cocotb_test_fixture: CocotbTestFixture, network: str, num_mult: int
 ) -> None:
-    """Parameters derived from a Sequential, preloaded from the memory file."""
     torch.manual_seed(2)
     sequential = NETWORKS[network]()
     with torch.no_grad():
