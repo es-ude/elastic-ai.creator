@@ -4,6 +4,7 @@ import torch
 
 from elasticai.creator.nn import Sequential
 from elasticai.creator.nn.fixed_point import Linear, Tanh
+from elasticai.creator_plugins.mac.utils import estimate_bits_oversize
 
 from .src.mlp_engine import steps_from_table
 
@@ -98,8 +99,9 @@ def sequential_parameters(
     :param sequential:  Linear layers of the same fixed-point format, each
                         optionally followed by one activation
     :param num_mult:    Number of multipliers
-    :param acc_width:   Bits of the accumulator, default 2 * total_bits as in the
-                        VHDL design
+    :param acc_width:   Bits of the accumulator of MAC_CORE, at least 2 * total_bits.
+                        Default: 2 * total_bits plus BITS_OVERSIZE estimated from
+                        the weights (as for LINEAR_ARRAY), so no sum overflows
     :param activation:  Step function which replaces the first activation, e.g.
                         tanh_steps for the tanh of the VHDL design
     """
@@ -124,6 +126,7 @@ def sequential_parameters(
     frac_bits = linears[0]._config.frac_bits
     dimensions = [linears[0].in_features]
     memory: list[int] = []
+    oversize = 0
     for layer in linears:
         if (layer._config.total_bits, layer._config.frac_bits) != (
             total_bits,
@@ -137,6 +140,10 @@ def sequential_parameters(
         dimensions.append(layer.out_features)
         weights, bias = layer.get_params_quant()
         memory += bias + [value for row in weights for value in row]
+        oversize = max(
+            oversize,
+            estimate_bits_oversize(weights, bias, total_bits, frac_bits, frac_bits),
+        )
 
     if activation is None:
         activation = (
@@ -147,7 +154,7 @@ def sequential_parameters(
     return {
         "BITWIDTH": total_bits,
         "FRAC_WIDTH": frac_bits,
-        "ACC_WIDTH": 2 * total_bits if acc_width is None else acc_width,
+        "ACC_WIDTH": 2 * total_bits + oversize if acc_width is None else acc_width,
         "NUM_MULT": num_mult,
         "LAYER_DIMS": dimensions,
         "PARAMS": memory,

@@ -22,7 +22,11 @@ async def lutrom_read_dual(
     def read(port, num_parallel: int) -> list[int]:
         bits = str(port.value)
         return [
-            int(bits[k * bitwidth : (k + 1) * bitwidth], 2) for k in range(num_parallel)
+            int(
+                bits[(num_parallel - 1 - k) * bitwidth : (num_parallel - k) * bitwidth],
+                2,
+            )
+            for k in range(num_parallel)
         ]
 
     num_words = (len(ram) + num_parallel_a - 1) // num_parallel_a
@@ -49,7 +53,8 @@ async def lutrom_read_dual(
 
 
 @pytest.mark.simulation
-def test_build(cocotb_test_fixture: CocotbTestFixture) -> None:
+@pytest.mark.parametrize("chunk_words", [4096, 4])
+def test_build(cocotb_test_fixture: CocotbTestFixture, chunk_words: int) -> None:
     bitwidth, num_params, num_parallel_a, num_parallel_b = 6, 23, 4, 2
     conv = int_converter(total_bits=bitwidth, signed=False)
     data = [randint(0, 2**bitwidth - 1) for _ in range(num_params)]
@@ -64,6 +69,7 @@ def test_build(cocotb_test_fixture: CocotbTestFixture) -> None:
             "ALIGNED_A": 1,
             "NUM_PARALLEL_B": num_parallel_b,
             "ALIGNED_B": 0,
+            "CHUNK_WORDS": chunk_words,
             "LUTROM_DATA": conv.integer_to_binary_string_array_verilog(data[::-1]),
         },
         packages=["bram"],

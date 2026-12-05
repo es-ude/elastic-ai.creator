@@ -28,7 +28,11 @@ async def lutrom_read(
     def read() -> list[int]:
         bits = str(dut.DOUT.value)
         return [
-            int(bits[k * bitwidth : (k + 1) * bitwidth], 2) for k in range(num_parallel)
+            int(
+                bits[(num_parallel - 1 - k) * bitwidth : (num_parallel - k) * bitwidth],
+                2,
+            )
+            for k in range(num_parallel)
         ]
 
     num_words = (len(ram) + num_parallel - 1) // num_parallel
@@ -51,7 +55,7 @@ async def lutrom_read(
 @pytest.mark.simulation
 def test_template(cocotb_test_fixture: CocotbTestFixture) -> None:
     cocotb_test_fixture.write({"bitwidth": 8, "ram": list(range(8))})
-    cocotb_test_fixture.set_top_module_name("LUTROM")
+    cocotb_test_fixture.set_top_module_name("LUTROM_SINGLE")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_package(bram, "verilog/lutrom_single_port.v")
     cocotb_test_fixture.run(params={}, defines={})
@@ -59,8 +63,18 @@ def test_template(cocotb_test_fixture: CocotbTestFixture) -> None:
 
 @pytest.mark.simulation
 @pytest.mark.parametrize(
-    "bitwidth, num_params, num_parallel, aligned",
-    [(6, 64, 1, 0), (8, 256, 1, 0), (6, 23, 4, 0), (6, 23, 4, 1), (5, 24, 3, 1)],
+    "bitwidth, num_params, num_parallel, aligned, chunk_words",
+    [
+        (6, 64, 1, 0, 4096),
+        (8, 256, 1, 0, 4096),
+        (6, 23, 4, 0, 4096),
+        (6, 23, 4, 1, 4096),
+        (5, 24, 3, 1, 4096),
+        (6, 64, 1, 0, 16),
+        (6, 23, 4, 0, 4),
+        (6, 23, 4, 1, 2),
+        (5, 24, 3, 1, 4),
+    ],
 )
 def test_build(
     cocotb_test_fixture: CocotbTestFixture,
@@ -68,8 +82,13 @@ def test_build(
     num_params: int,
     num_parallel: int,
     aligned: int,
+    chunk_words: int,
 ) -> None:
-    """Several values per access, word-wise or from any address, also beyond the end."""
+    """Several values per access, word-wise or from any address, also beyond the end.
+
+    With a small chunk_words the content is split into several chunks (also reads which reach
+    into the next chunk).
+    """
     arith = int_arithmetic(total_bits=bitwidth, signed=False)
     conv = int_converter(total_bits=bitwidth, signed=False)
     data = [
@@ -85,6 +104,7 @@ def test_build(
             "ROMWIDTH": num_params,
             "NUM_PARALLEL": num_parallel,
             "ALIGNED": aligned,
+            "CHUNK_WORDS": chunk_words,
             "LUTROM_DATA": conv.integer_to_binary_string_array_verilog(data[::-1]),
         },
         packages=["bram"],

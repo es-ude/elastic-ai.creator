@@ -3,12 +3,13 @@
 // Engineer:        AE
 //
 // Create Date:     17.02.2023 23:08:27
-// Last Change:     02.12.2026, 20:46:46
+// Last Change:     04.12.2026, 17:36:00
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Template for building a dual-port B(lock)RAM on device
 // Target Devices:  ASIC / FPGA
-// Tool Versions:   1v1
-// Processing:      Data applied on posedge CLK_RAM, handling to BRAM on negedge CLK_RAM
+// Tool Versions:   1v2
+// Processing:      Data applied on posedge CLK_RAM, handling to BRAM on negedge CLK_RAM.
+//                  Each port has its own process, so that Vivado infers a block RAM.
 // Dependencies:    DATA_FILE is optional
 //
 // State: 	        Works!
@@ -49,6 +50,11 @@ module BRAM_DUAL#(
             end else begin
                 DOUT_A <= bram_block[ADR_A];
             end
+        end
+    end
+
+    always @(posedge CLK_RAM) begin
+        if(EN) begin
             if(WE_B) begin
                 bram_block[ADR_B] <= DIN_B;
             end else begin

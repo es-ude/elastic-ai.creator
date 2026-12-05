@@ -3,11 +3,14 @@ from typing import Any
 import pytest
 
 from elasticai.creator_plugins.mlp_engine.src.mlp_engine import (
+    bias_values,
     computation_cycles,
     hardware_forward,
     layer_offsets,
     num_params,
+    num_weight_words,
     tanh_steps,
+    weight_values,
 )
 from elasticai.creator_plugins.mlp_engine.utils import load_and_plugin
 
@@ -55,10 +58,12 @@ def test_tanh_is_the_function_of_the_vhdl_design() -> None:
 def test_memory_layout_of_the_autoencoder() -> None:
     assert num_params([32, 20, 14, 3]) == 999
     assert layer_offsets([32, 20, 14, 3]) == [0, 660, 954]
-    assert computation_cycles([32, 20, 14, 3], 4) == 1 + 20 * 10 + 14 * 7 + 3 * 6
+    assert computation_cycles([32, 20, 14, 3], 4) == 1 + (20 * 9 + 2) + (14 * 6 + 2) + (
+        3 * 5 + 2
+    )
 
 
-def test_accumulator_wraps_around_and_sign_change_saturates() -> None:
+def test_accumulator_wraps_around_and_result_saturates() -> None:
     params = PARAMS | {
         "LAYER_DIMS": [3, 1],
         "LAYER_ACT": [False],
@@ -66,7 +71,7 @@ def test_accumulator_wraps_around_and_sign_change_saturates() -> None:
         "ACC_WIDTH": 16,
     }
 
-    assert hardware_forward(params, [127, 127, 127]) == [-23]
+    assert hardware_forward(params, [127, 127, 127]) == [-128]
     assert hardware_forward(params | {"ACC_WIDTH": 24}, [127, 127, 127]) == [127]
 
 
@@ -77,11 +82,23 @@ def test_activation_only_where_layer_act_is_set() -> None:
     assert hardware_forward(params | {"LAYER_ACT": [True]}, [64]) == [30]
 
 
-def test_result_is_rounded_towards_zero() -> None:
+def test_result_is_rounded_half_up() -> None:
     params = PARAMS | {"LAYER_DIMS": [1, 1], "LAYER_ACT": [False], "PARAMS": [0, 1]}
+    inputs = (15, 16, 48, -15, -16, -17, -48)
 
-    assert hardware_forward(params, [-33]) == [-1]
-    assert hardware_forward(params, [33]) == [1]
+    results = [hardware_forward(params, [x])[0] for x in inputs]
+
+    assert results == [0, 1, 2, 0, 0, -1, -1]
+
+
+def test_rom_content_of_the_array_engine_is_aligned_to_num_mult() -> None:
+    dims, memory = [3, 2, 1], PARAMS["PARAMS"]
+
+    assert bias_values(dims, memory) == [1, -1, 0]
+    assert weight_values(dims, memory, 2) == [2, 3, 4, 0, 5, 6, 7, 0, 8, 9]
+    assert weight_values(dims, memory, 4) == [2, 3, 4, 0, 5, 6, 7, 0, 8, 9, 0, 0]
+    assert num_weight_words(dims, 2) == 5
+    assert num_weight_words(dims, 4) == 3
 
 
 def test_generator_writes_network_activation_memory_and_multiplier(tmp_path) -> None:
@@ -95,21 +112,23 @@ def test_generator_writes_network_activation_memory_and_multiplier(tmp_path) -> 
     code = (tmp_path / "mlp_engine_array_0.v").read_text()
 
     assert sorted(file.name for file in tmp_path.glob("*.v")) == [
-        "lutrom_single_port_0_param.v",
+        "lutrom_single_port_0_bias.v",
+        "lutrom_single_port_0_weights.v",
+        "mac_core.v",
         "mlp_engine_array_0.v",
         "mult_dsp_signed.v",
         "precomputed_scalar_0_act.v",
     ]
     assert "module MLP_ENGINE_ARRAY_0" in code
     assert "PRECOMPUTED_SCALAR_0_ACT#(" in code
-    assert "LUTROM_SINGLE_PORT_0_PARAM#(" in code
+    assert "LUTROM_SINGLE_PORT_0_WEIGHTS#(" in code
+    assert "LUTROM_SINGLE_PORT_0_BIAS#(" in code
     assert (
         "localparam [(NUM_LAYERS+1)*BITS_DIM-1:0] LAYER_DIMS = { 3'd1, 3'd2, 3'd3 };"
         in code
     )
-    assert (
-        "localparam [NUM_LAYERS*BITS_ADR-1:0] LAYER_OFFSETS = { 4'd8, 4'd0 };" in code
-    )
+    assert "localparam integer NUM_BIAS = 3;" in code
+    assert "localparam integer NUM_WORDS = 3;" in code
     assert "localparam [NUM_LAYERS-1:0] LAYER_ACT = { 1'd0, 1'd1 };" in code
     assert "parameter integer NUM_LAYERS = 2" in code
     assert "parameter integer MAX_DIM = 3" in code
@@ -156,6 +175,7 @@ def test_bram_generator_writes_memory_file_and_bram(tmp_path) -> None:
 
     assert sorted(file.name for file in tmp_path.glob("*.v")) == [
         "bram_dual.v",
+        "mac_core.v",
         "mlp_engine_bram_0.v",
         "mult_dsp_signed.v",
         "precomputed_scalar_0_act.v",
@@ -164,16 +184,28 @@ def test_bram_generator_writes_memory_file_and_bram(tmp_path) -> None:
     assert "PRECOMPUTED_SCALAR_0_ACT#(" in code
     assert "BRAM_DUAL#(" in code
     assert 'parameter BRAM_PATH = "mlp_engine_bram_0_params.mem"' in code
-    assert f"parameter integer NUM_PARAMS = {len(PARAMS['PARAMS'])}," in code
-    assert [int(word, 16) for word in words] == [v % 256 for v in PARAMS["PARAMS"]]
+    assert "parameter integer NUM_BIAS = 3," in code
+    assert "parameter integer NUM_WORDS = 5," in code
+    assert words == [
+        "0302",
+        "0004",
+        "0605",
+        "0007",
+        "0908",
+        "0001",
+        "00ff",
+        "0000",
+    ]
 
 
-def test_bram_generator_rejects_more_than_two_multipliers(tmp_path) -> None:
-    with pytest.raises(ValueError, match="NUM_MULT 1 or 2"):
-        load_and_plugin(
-            type="mlp_engine_bram",
-            id="0",
-            params=PARAMS | {"NUM_MULT": 3},
-            packages=["mlp_engine"],
-            path2save=tmp_path,
-        )
+def test_bram_is_as_wide_as_all_multipliers(tmp_path) -> None:
+    load_and_plugin(
+        type="mlp_engine_bram",
+        id="0",
+        params=PARAMS | {"NUM_MULT": 3},
+        packages=["mlp_engine"],
+        path2save=tmp_path,
+    )
+    code = (tmp_path / "bram_dual.v").read_text()
+    assert "parameter integer BITWIDTH = 24," in code
+    assert "parameter integer RAMWIDTH = 6," in code
