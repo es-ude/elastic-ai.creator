@@ -68,7 +68,7 @@ async def run_once(
     dut,
     bitwidth: int,
     data: list[int],
-    disturb: tuple[int, int] | None = None,
+    disturb: tuple[tuple[int, int], tuple[int, int]] | None = None,
     holds_output: bool = False,
 ) -> tuple[int, list[int]]:
     last_output = str(dut.DATA_OUT.value)
@@ -76,14 +76,12 @@ async def run_once(
     dut.DO_CALC.value = 1
     await ClockCycles(dut.CLK_SYS, 1)
     if disturb is not None:
-        dut.PARAM_ADR.value = 0
-        dut.PARAM_DIN.value = disturb[0]
+        dut.PARAM_ADR.value, dut.PARAM_DIN.value = disturb[0]
         dut.PARAM_WE.value = 1
     await ClockCycles(dut.CLK_SYS, 1)
     dut.DO_CALC.value = 0
     if disturb is not None:
-        dut.PARAM_ADR.value = len(data)
-        dut.PARAM_DIN.value = disturb[1]
+        dut.PARAM_ADR.value, dut.PARAM_DIN.value = disturb[1]
 
     await FallingEdge(dut.DATA_VALID)
     num_clocks = 0
@@ -158,7 +156,7 @@ async def linear_bram_tb(
         await FallingEdge(dut.CLK_SYS)
     await ClockCycles(dut.CLK_SYS, 2)
 
-    num_cycles = size_output * (size_input // num_mult + 1) + (3 if is_pipelined else 2)
+    num_cycles = size_output * size_input // num_mult + (3 if is_pipelined else 2)
 
     async def check(expected: list[list[int]]) -> None:
         for data, expected_batch in zip(data_in, expected, strict=True):
@@ -183,9 +181,11 @@ async def linear_bram_tb(
         await ClockCycles(dut.CLK_SYS, 4)
         await check(expected_after_write)
 
+        mask = (1 << (bitwidth * num_mult)) - 1
+        bias_adr = size_output * size_input // num_mult + 1
         wrong_words = (
-            param_words[0] ^ ((1 << bitwidth) - 1),
-            param_words[size_input] ^ ((1 << bitwidth) - 1),
+            (0, param_words[0] ^ mask),
+            (bias_adr, param_words[bias_adr] ^ mask),
         )
         _, result = await run_once(
             dut, bitwidth, data_in[0], wrong_words, holds_output=is_pipelined
@@ -245,7 +245,7 @@ async def linear_equivalence_tb(
     await ClockCycles(dut.CLK_SYS, 4)
 
     num_cycles_array = size_input * size_output // num_mult + 2 + is_pipelined
-    num_cycles_bram = size_output * (size_input // num_mult + 1) + 2 + is_pipelined
+    num_cycles_bram = num_cycles_array
 
     async def run(data: list[int], expected: list[int], num_high: int = 2) -> None:
         array = cocotb.start_soon(measure(dut, "ARRAY", bitwidth))
@@ -341,7 +341,7 @@ def build_and_run(
         write_mem_file(
             cocotb_test_fixture.get_artifact_dir() / bram_path,
             data=preload,
-            bitwidth=bitwidth,
+            bitwidth=bitwidth * num_mult,
         )
     params = {
         "BITWIDTH": bitwidth,
@@ -363,7 +363,7 @@ def build_and_run(
     files_available = sorted(file.name for file in build_dir.glob("*.v"))
     assert files_available == sorted(
         [f"{type_name}_0.v" for type_name in types]
-        + ["bram_dual.v", "mac_bram.v", "mac_core.v", "mult_dsp_signed.v"]
+        + ["bram_dual.v", "mac_core.v", "mult_dsp_signed.v"]
     )
 
     cocotb_test_fixture.write(
@@ -423,7 +423,6 @@ def run_template(
         )
     cocotb_test_fixture.add_srcs_from_package(linear, "verilog/linear_bram.v")
     cocotb_test_fixture.add_srcs_from_package(bram, "verilog/bram_dual_port.v")
-    cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_bram.v")
     cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_core.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
     cocotb_test_fixture.run(params={}, defines={})
@@ -471,6 +470,7 @@ def test_template(cocotb_test_fixture: CocotbTestFixture) -> None:
     "bitwidth, size_input, size_output, num_mult",
     [
         (12, 40, 8, 2),
+        (12, 40, 8, 4),
     ],
 )
 def test_build(
@@ -489,6 +489,7 @@ def test_build(
     [
         (8, 4, 2, 1),
         (8, 16, 3, 2),
+        (8, 16, 3, 4),
     ],
 )
 def test_worst_case(
@@ -573,6 +574,7 @@ def run_codesign(
     [
         (8, 4, 2, 1),
         (12, 40, 8, 2),
+        (12, 40, 8, 4),
     ],
 )
 def test_codesign(
@@ -615,11 +617,11 @@ def build_top(
             "    );\n"
         )
 
-    address_bits = address_width(size_output * (size_input + num_mult))
+    address_bits = address_width(size_output * size_input // num_mult + 1 + size_output)
     no_writes = (
         f",\n        .PARAM_WE(1'b0),\n"
         f"        .PARAM_ADR({zeros(address_bits)}),\n"
-        f"        .PARAM_DIN({zeros(bitwidth)})"
+        f"        .PARAM_DIN({zeros(bitwidth * num_mult)})"
     )
     return (
         f"module {TOP_COMPARE} (\n"
@@ -672,7 +674,7 @@ def build_designs(
     write_mem_file(
         build_dir.parent / bram_path,
         data=build_parameter_memory(weights, bias, bitwidth, num_mult),
-        bitwidth=bitwidth,
+        bitwidth=bitwidth * num_mult,
     )
     load_and_plugin(
         type="linear_bram",
@@ -746,6 +748,7 @@ def compare_with_linear_array(
     [
         (8, 4, 1, 1),
         (8, 4, 3, 2),
+        (8, 8, 3, 4),
     ],
 )
 def test_same_results_as_linear_array(
