@@ -23,6 +23,7 @@ do_not_commit/*
 CLAUDE.md
 claude*
 .dual-graph/
+./utils
 examples/*_data
 examples/hw_*
 
