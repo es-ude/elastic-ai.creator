@@ -4,6 +4,7 @@ from typing import Any
 from elasticai.creator.file_generation import find_project_root as get_path_to_build
 from elasticai.creator_plugins.linear.utils import _load_and_plugin
 from elasticai.creator_plugins.mac.utils import load_and_plugin as load_and_plugin_mac
+from elasticai.creator_plugins.mac.utils import mac_core_parameters
 
 
 def build_parameter_memory(
@@ -54,8 +55,6 @@ def load_and_plugin(
 ) -> None:
     """Writes the convolution layer together with its MAC core and multiplier.
 
-    Loading the mac package adds the static file mac_core.v.
-
     :param type: Type of the convolution layer: conv1d_array or conv1d_bram
     :param id: Identifier, the files and modules carry it as suffix
     :param params: Parameters of the module
@@ -94,6 +93,13 @@ def load_and_plugin(
         type=multiplier,
         id="",
         params={"BITWIDTH": params["BITWIDTH"]},
-        packages=["multipliers", "mac"] + (["adders"] if "lut" in multiplier else []),
+        packages=["multipliers"] + (["adders"] if "lut" in multiplier else []),
+        path2save=path2save if path2shared is None else path2shared,
+    )
+    load_and_plugin_mac(
+        type="mac_core",
+        id="",
+        params=mac_core_parameters(params),
+        packages=["mac"],
         path2save=path2save if path2shared is None else path2shared,
     )

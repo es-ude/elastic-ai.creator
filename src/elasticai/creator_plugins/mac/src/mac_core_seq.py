@@ -14,23 +14,22 @@ _template = None
 
 
 @type_handler_iterable()
-def mac_array(impl: DataGraph, _: Registry) -> Iterable[Code]:
+def mac_core_seq(impl: DataGraph, _: Registry) -> Iterable[Code]:
     package_path = "elasticai.creator_plugins.mac"
-    path2file = "verilog/mac_array.v"
+    path2file = "verilog/mac_core_seq.v"
     global _template
     if _template is None:
         _template = (
             TemplateDirector()
             .parameter("BITWIDTH")
             .parameter("NUM_MULT")
-            .parameter("SIZE_INPUT")
+            .parameter("BITS_OVERSIZE")
             .parameter("BITS_SCALE_BIAS")
             .parameter("BITS_SCALE_DOUT")
             .set_prototype("\n".join(read_text(package_path, path2file)))
             .build()
         )
-    code = list()
-    code.append(
+    return [
         (
             impl.name,
             _template.substitute(
@@ -38,5 +37,4 @@ def mac_array(impl: DataGraph, _: Registry) -> Iterable[Code]:
                 **impl.attributes,
             ),
         )
-    )
-    return code
+    ]

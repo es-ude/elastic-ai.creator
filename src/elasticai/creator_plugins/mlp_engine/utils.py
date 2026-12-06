@@ -141,7 +141,20 @@ def load_and_plugin(
         type=multiplier,
         id="",
         params={"BITWIDTH": params["BITWIDTH"]},
-        packages=["multipliers", "mac"] + (["adders"] if "lut" in multiplier else []),
+        packages=["multipliers"] + (["adders"] if "lut" in multiplier else []),
+        path2save=shared_dir,
+    )
+    _load_and_plugin(
+        type="mac_core",
+        id="",
+        params={
+            "BITWIDTH": params["BITWIDTH"],
+            "NUM_MULT": params["NUM_MULT"],
+            "BITS_OVERSIZE": params["ACC_WIDTH"] - 2 * params["BITWIDTH"],
+            "BITS_SCALE_BIAS": params["FRAC_WIDTH"],
+            "BITS_SCALE_DOUT": params["FRAC_WIDTH"],
+        },
+        packages=["mac"],
         path2save=shared_dir,
     )
 
