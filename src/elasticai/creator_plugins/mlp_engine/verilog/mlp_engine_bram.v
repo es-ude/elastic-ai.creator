@@ -3,7 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     02.12.2026, 16:42:12
-// Last Change:     06.12.2026, 11:00:00
+// Last Change:     06.12.2026, 13:00:00
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Multilayer perceptron with one MAC unit for all layers and the parameters in a BRAM
 //                  (only inference)
@@ -95,11 +95,11 @@ module MLP_ENGINE_BRAM#(
     localparam [BITS_DIM-1:0] STEP = NUM_MULT[BITS_DIM-1:0];
     localparam [BITS_LAYER-1:0] LAST_LAYER = NUM_LAST_LAYER[BITS_LAYER-1:0];
     localparam integer BITS_OVERSIZE = ACC_WIDTH - 2*BITWIDTH;
-    localparam [2:0] S_INIT = 3'd0, S_BIAS = 3'd1, S_MAC = 3'd2, S_DRAIN = 3'd3, S_WRITE = 3'd4;
+    localparam [1:0] S_INIT = 2'd0, S_MAC = 2'd1, S_DRAIN = 2'd2, S_WRITE = 2'd3;
 
     reg calc_delay, calc_start, busy, has_result, sel;
     wire rdy_own, start_ok, start_trigger;
-    reg [2:0] state;
+    reg [1:0] state;
     reg [BITS_LAYER-1:0] layer;
     reg [BITS_DIM-1:0] neuron, idx, grp;
     reg [BITS_WADR-1:0] wadr, wadr_next;
@@ -116,6 +116,8 @@ module MLP_ENGINE_BRAM#(
     wire [NUM_MULT*BITWIDTH-1:0] rom_dout;
     wire signed [BITWIDTH-1:0] bias, y_cut, y_act, y_out;
     reg signed [BITWIDTH-1:0] bias_q;
+    reg clear_q;
+    reg [BITS_DIM-1:0] clear_neuron;
     wire mac_calc, mac_clear, pending_write, do_write;
     wire [BITS_DIM-1:0] wr_neuron, wr_lane, wr_grp;
     wire [NUM_MULT*BITWIDTH-1:0] mac_data, mac_weights;
@@ -191,10 +193,11 @@ module MLP_ENGINE_BRAM#(
             if(state == S_INIT) begin
                 wadr_next = 'd0;
                 badr_next = 'd0;
-            end else if(state == S_BIAS) begin
-                badr_next = badr + 1'b1;
             end else if(state == S_MAC) begin
                 wadr_next = wadr + 1'b1;
+                if(idx == 'd0) begin
+                    badr_next = badr + 1'b1;
+                end
             end
         end
     end
@@ -247,14 +250,11 @@ module MLP_ENGINE_BRAM#(
         end
     endgenerate
 
-    assign mac_calc = busy && (state == S_BIAS || state == S_MAC || state == S_DRAIN);
-    // The accumulator is cleared with the bias in the first product cycle of a neuron, when the inputs
-    // of the multipliers are still zero from the cycle of the bias and the sum of the previous neuron
-    // is complete (it is written in the same cycle)
-    assign mac_clear = (state == S_MAC) && (idx == 'd0);
-    assign pending_write = (state == S_MAC) && (idx == 'd0) && (neuron != 'd0);
+    assign mac_calc = busy && (state == S_MAC || state == S_DRAIN);
+    assign mac_clear = clear_q;
+    assign pending_write = clear_q && (clear_neuron != 'd0);
     assign do_write = (state == S_WRITE) || pending_write;
-    assign wr_neuron = (state == S_WRITE) ? neuron : neuron - 1'b1;
+    assign wr_neuron = (state == S_WRITE) ? neuron : clear_neuron - 1'b1;
 
     MAC_CORE#(
         .BITWIDTH(BITWIDTH),
@@ -298,6 +298,8 @@ module MLP_ENGINE_BRAM#(
             neuron <= 'd0;
             idx <= 'd0;
             grp <= 'd0;
+            clear_q <= 1'd0;
+            clear_neuron <= 'd0;
             wadr <= 'd0;
             badr <= 'd0;
             DATA_OUT <= 'd0;
@@ -318,29 +320,32 @@ module MLP_ENGINE_BRAM#(
                         end
                     end
                 end
+                clear_q <= (state == S_MAC) && (idx == 'd0);
+                clear_neuron <= neuron;
                 case(state)
                     S_INIT: begin
                         sel <= 1'd1;
                         layer <= 'd0;
                         neuron <= 'd0;
-                        state <= S_BIAS;
-                    end
-                    S_BIAS: begin
                         idx <= 'd0;
                         grp <= 'd0;
-                        bias_q <= bias;
                         state <= S_MAC;
                     end
                     S_MAC: begin
-                        idx <= idx + STEP;
-                        grp <= grp + 1'b1;
+                        if(idx == 'd0) begin
+                            bias_q <= bias;
+                        end
                         if(last_group) begin
+                            idx <= 'd0;
+                            grp <= 'd0;
                             if(last_neuron) begin
                                 state <= S_DRAIN;
                             end else begin
                                 neuron <= neuron + 1'b1;
-                                state <= S_BIAS;
                             end
+                        end else begin
+                            idx <= idx + STEP;
+                            grp <= grp + 1'b1;
                         end
                     end
                     S_DRAIN: begin
@@ -351,7 +356,7 @@ module MLP_ENGINE_BRAM#(
                             neuron <= 'd0;
                             layer <= layer + 1'b1;
                             sel <= !sel;
-                            state <= S_BIAS;
+                            state <= S_MAC;
                         end else begin
                             busy <= 1'd0;
                             has_result <= 1'd1;
@@ -361,6 +366,7 @@ module MLP_ENGINE_BRAM#(
                 endcase
             end else begin
                 busy <= EN && !busy && calc_start;
+                clear_q <= 1'd0;
                 state <= S_INIT;
             end
         end

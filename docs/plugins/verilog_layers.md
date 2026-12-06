@@ -63,8 +63,8 @@ DATA_OUT = { y[0], y[1], ..., y[N_OUT-1] }       y[k] = DATA_OUT[(N_OUT-1-k) * B
 | --- | --- | --- |
 | `LINEAR_ARRAY` | `SIZE_INPUT * SIZE_OUTPUT / NUM_MULT + 2` | changes |
 | `LINEAR_ARRAY_PIPELINED` | `SIZE_INPUT * SIZE_OUTPUT / NUM_MULT + 3` | holds the last result |
-| `LINEAR_BRAM` | `SIZE_OUTPUT * (SIZE_INPUT / NUM_MULT + 1) + 2` | changes |
-| `LINEAR_BRAM_PIPELINED` | `SIZE_OUTPUT * (SIZE_INPUT / NUM_MULT + 1) + 3` | holds the last result |
+| `LINEAR_BRAM` | `SIZE_INPUT * SIZE_OUTPUT / NUM_MULT + 2` | changes |
+| `LINEAR_BRAM_PIPELINED` | `SIZE_INPUT * SIZE_OUTPUT / NUM_MULT + 3` | holds the last result |
 | `CONV1D` | `CH_OUT * L_OUT * CH_IN * KERNEL_SIZE / NUM_MULT + 2` | changes |
 | `SOFTMAX` | `NUM_ROWS * (3 * NUM_INPUTS + 1)` | changes |
 

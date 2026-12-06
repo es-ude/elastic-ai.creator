@@ -133,12 +133,12 @@ def bram_words(
 def computation_cycles(dimensions: Sequence[int], num_mult: int) -> int:
     """Number of clock cycles of one run.
 
-    The neurons of a layer follow each other with one cycle for the bias and
-    ceil(in / num_mult) cycles for the products; after the last neuron of a layer
+    The neurons of a layer follow each other with ceil(in / num_mult) cycles each
+    (the bias is loaded with the first products); after the last neuron of a layer
     two cycles complete the sum and write the result.
     """
     return 1 + sum(
-        o * (-(-i // num_mult) + 1) + 2 for i, o in zip(dimensions[:-1], dimensions[1:])
+        o * (-(-i // num_mult)) + 2 for i, o in zip(dimensions[:-1], dimensions[1:])
     )
 
 
