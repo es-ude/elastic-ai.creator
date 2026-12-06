@@ -8,8 +8,6 @@ from elasticai.creator.ir2verilog import Ir2Verilog, factory
 
 from .src.softmax import multiplier_bits
 
-MULTIPLIERS = ("mult_dsp_unsigned", "mult_lut_unsigned")
-
 
 def load_and_plugin(
     type: str,
@@ -17,19 +15,23 @@ def load_and_plugin(
     params: dict[str, Any],
     packages: list,
     path2save: str | Path = get_path_to_build() / "build",
-    multiplier: str = "mult_dsp_unsigned",
+    use_lut_mult: bool = False,
     path2shared: str | Path | None = None,
 ) -> None:
     """Writes the softmax module together with its multiplier.
 
-    :param multiplier:  mult_dsp_unsigned uses the DSP slices, mult_lut_unsigned
-        only logic cells, e.g. for FPGAs without multipliers. The LUT version
-        also writes ADDER_FULL and ADDER_HALF.
+    :param type: softmax
+    :param id: Identifier, the files and modules carry it as suffix
+    :param params: Parameters of the module
+    :param packages: Plugin packages which provide the type, e.g. ["softmax"]
+    :param path2save: Folder of the generated files
+    :param use_lut_mult:  False: the multiplier uses the DSP slices (mult_dsp_unsigned),
+        True: only logic cells (mult_lut_unsigned), e.g. for FPGAs without multipliers.
+        The LUT version also writes ADDER_FULL and ADDER_HALF.
     :param path2shared: Folder for the multiplier and the adders, which are the
         same for all layers (default: path2save)
     """
-    if multiplier not in MULTIPLIERS:
-        raise ValueError(f"multiplier has to be one of {MULTIPLIERS}")
+    multiplier = "mult_lut_unsigned" if use_lut_mult else "mult_dsp_unsigned"
     _load_and_plugin(type, id, params, packages, path2save)
     _load_and_plugin(
         type=multiplier,

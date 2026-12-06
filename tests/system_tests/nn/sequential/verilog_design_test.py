@@ -149,8 +149,8 @@ class TestSequentialVerilogExport:
     ) -> None:
         for file in (
             "linear_0/linear_array_linear_0.v",
-            "linear_0/lutrom_dual_port_linear_0_params.v",
-            "shared/mac_array.v",
+            "linear_0/lutrom_single_port_linear_0_weights.v",
+            "linear_0/lutrom_single_port_linear_0_bias.v",
             "shared/mac_core.v",
             "shared/mult_dsp_signed.v",
             "relu_0/relu_relu_0.v",

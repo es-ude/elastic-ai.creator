@@ -47,12 +47,14 @@ class Softmax(Design):
         self,
         destination: SavablePath | Path,
         take_vhdl: bool = True,
-        multiplier: str = "mult_dsp_unsigned",
+        use_lut_mult: bool = False,
         shared_destination: Path | None = None,
     ) -> None:
-        """
-        :param multiplier:          mult_dsp_unsigned or mult_lut_unsigned, the
-                                    latter for FPGAs without hardware multipliers
+        """Saving the Hardware design to local folder.
+        :param destination:         Folder of the Verilog files (pathlib.Path)
+        :param take_vhdl:           Has to be False, Softmax is only available in Verilog
+        :param use_lut_mult:        Multiplier in logic cells instead of the DSP slices,
+                                    for FPGAs without hardware multipliers
         :param shared_destination:  Folder for the multiplier and the adders,
                                     which are the same for all layers
         """
@@ -78,6 +80,6 @@ class Softmax(Design):
             },
             packages=["softmax"],
             path2save=destination,
-            multiplier=multiplier,
+            use_lut_mult=use_lut_mult,
             path2shared=shared_destination,
         )

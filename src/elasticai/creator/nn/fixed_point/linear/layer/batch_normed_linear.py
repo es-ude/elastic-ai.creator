@@ -83,7 +83,6 @@ class BatchNormedLinear(DesignCreatorModule, torch.nn.Module):
         return self._operations.quantize(y).to(device=x.device, dtype=x.dtype)
 
     def _get_folded_params(self) -> tuple[torch.Tensor, torch.Tensor]:
-        """Folds the batch norm into weights and bias and quantizes both."""
         bn_mean = cast(torch.Tensor, self._batch_norm.running_mean)
         bn_variance = cast(torch.Tensor, self._batch_norm.running_var)
         bn_epsilon = self._batch_norm.eps

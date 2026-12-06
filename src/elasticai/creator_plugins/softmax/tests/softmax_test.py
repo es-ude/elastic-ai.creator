@@ -240,7 +240,7 @@ def build_and_run(
     lut_recip: list[int],
     z_y: int,
     data: list[list[int]],
-    multiplier: str = "mult_dsp_unsigned",
+    use_lut_mult: bool = False,
 ) -> None:
     build_dir = fixture.get_artifact_dir() / "verilog"
     load_and_plugin(
@@ -261,9 +261,10 @@ def build_and_run(
         },
         packages=["softmax"],
         path2save=build_dir,
-        multiplier=multiplier,
+        use_lut_mult=use_lut_mult,
     )
-    adders = ["adder_full.v", "adder_half.v"] if "lut" in multiplier else []
+    multiplier = "mult_lut_unsigned" if use_lut_mult else "mult_dsp_unsigned"
+    adders = ["adder_full.v", "adder_half.v"] if use_lut_mult else []
     assert sorted(file.name for file in build_dir.glob("*.v")) == sorted(
         [f"{multiplier}.v", "softmax_0.v", *adders]
     )
@@ -323,7 +324,7 @@ def test_build(cocotb_test_fixture: CocotbTestFixture) -> None:
         lut_recip=lut_recip,
         z_y=-7,
         data=data,
-        multiplier="mult_lut_unsigned",
+        use_lut_mult=True,
     )
 
 

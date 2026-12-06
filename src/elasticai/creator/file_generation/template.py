@@ -79,13 +79,6 @@ def _split_single_and_multiline_parameters(
 def _expand_multiline_template(
     template: str | Iterable[str], **kwargs: Iterable[str]
 ) -> Iterator[str]:
-    """Expand a template field to multiple lines, while keeping indentation.
-    Example:
-        >>> template = "\\t$my_key"
-        >>> values = ["hello,", "world", "!"]
-        >>> "\\n".join(_expand_multiline_template(template, my_key=values))
-        '\\thello,\\n\\tworld\\n\\t!'
-    """
     lines = _unify_template_datatype(template)
     for line in lines:
         contains_no_key = True

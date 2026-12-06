@@ -90,7 +90,18 @@ class LinearDesign(Design):
         num_mult: int = 1,
         use_bram: bool = False,
         shared_destination: Path | None = None,
+        use_lut_mult: bool = False,
     ) -> None:
+        """Writes the hardware description of the layer.
+        :param destination: Folder (Verilog: pathlib.Path) or path of the file generation (VHDL)
+        :param take_vhdl: VHDL export instead of Verilog
+        :param num_mult: Verilog only, number of parallel multipliers
+        :param use_bram: Verilog only, the parameters are kept in a BRAM instead of ROMs
+            of logic cells
+        :param shared_destination: Verilog only, folder for the modules which several
+            layers use (default: destination)
+        :param use_lut_mult: Verilog only, multipliers in logic cells instead of DSP slices
+        """
         if take_vhdl and use_bram:
             raise ValueError("use_bram needs the Verilog export (take_vhdl=False)")
 
@@ -169,6 +180,7 @@ class LinearDesign(Design):
                 packages=["linear"],
                 path2save=destination,
                 path2shared=shared_destination,
+                use_lut_mult=use_lut_mult,
             )
             if use_bram:
                 write_mem_file(
@@ -179,7 +191,7 @@ class LinearDesign(Design):
                         bitwidth=self._data_width,
                         num_mult=num_mult,
                     ),
-                    bitwidth=self._data_width,
+                    bitwidth=self._data_width * num_mult,
                 )
 
         if take_vhdl:

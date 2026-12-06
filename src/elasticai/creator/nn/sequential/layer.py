@@ -36,7 +36,7 @@ class Sequential(DesignCreatorModule, torch.nn.Sequential):
         :param name:    Name of the design
         :param engine:  Kind of engine, "mlp" is the MLP engine with one MAC unit
                         for all layers (see ENGINES in engine.py)
-        :param options: Options of the engine, e.g. num_mult, use_bram and use_dsp
+        :param options: Options of the engine, e.g. num_mult, use_bram and use_lut_mult
                         of the MLP engine
         """
         return create_engine_design(self, name, engine, **options)
