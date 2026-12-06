@@ -55,7 +55,6 @@ def estimate_bits_oversize(
 
 
 def _signed_width(value: int) -> int:
-    """Number of bits to store value in two's complement."""
     return (value if value >= 0 else ~value).bit_length() + 1
 
 

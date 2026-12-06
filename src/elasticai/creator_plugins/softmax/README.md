@@ -59,8 +59,8 @@ with `f = idx / 2^RECIP_ADDR`; rounding up keeps the reciprocal of a power of tw
 `multipliers` plugin. `load_and_plugin` writes it next to the softmax module,
 or into `path2shared`:
 
-- `multiplier="mult_dsp_unsigned"` (default): uses the DSP slices.
-- `multiplier="mult_lut_unsigned"`: only logic cells, for FPGAs without hardware
+- `use_lut_mult=False` (default): `mult_dsp_unsigned`, uses the DSP slices.
+- `use_lut_mult=True`: `mult_lut_unsigned`, only logic cells, for FPGAs without hardware
   multipliers. Also writes `ADDER_FULL` and `ADDER_HALF` from the `adders`
   plugin.
 
@@ -70,7 +70,7 @@ or into `path2shared`:
   frac_bits` fraction bits. `LUT_EXP[u] = round(exp(-u * 2^-F) * 2^exp_frac_bits)`, the table ends
   before the first entry which rounds to 0. `LUT_RECIP = recip_table(recip_addr_bits, 2^(F + 4))`,
   `SHIFT = 4` and `Z_Y = 0`. The result is at most 1 step below and 0.25 steps above the exact softmax.
-  The layer's `forward` is bit exact to the hardware, `save_to(..., multiplier=...)` selects the
+  The layer's `forward` is bit exact to the hardware, `save_to(..., use_lut_mult=...)` selects the
   multiplier.
 - **Integer-only and mixed precision:** the tables, `SHIFT` and `Z_Y`
   take the scale and zero points of the input and output. With different

@@ -114,7 +114,12 @@ class Sequential(Design):
                 design.save_to(destination=subpath)
 
     def _save_verilog_subdesigns(
-        self, destination: Path, shared_destination: Path
+        self,
+        destination: Path,
+        shared_destination: Path,
+        use_bram: bool = False,
+        use_lut_mult: bool | None = None,
+        num_mult: int | None = None,
     ) -> None:
         for design in self._subdesigns:
             parameters = signature(design.save_to).parameters
@@ -123,12 +128,16 @@ class Sequential(Design):
                     f"{type(design).__name__} has no Verilog export"
                 )
             save_to = cast(Callable[..., None], design.save_to)
-            shared = (
-                {"shared_destination": shared_destination}
-                if "shared_destination" in parameters
-                else {}
-            )
-            save_to(destination=destination / design.name, take_vhdl=False, **shared)
+            options: dict[str, Path | bool | str | int] = {}
+            if "shared_destination" in parameters:
+                options["shared_destination"] = shared_destination
+            if use_bram and "use_bram" in parameters:
+                options["use_bram"] = True
+            if use_lut_mult is not None and "use_lut_mult" in parameters:
+                options["use_lut_mult"] = use_lut_mult
+            if num_mult is not None and "num_mult" in parameters:
+                options["num_mult"] = num_mult
+            save_to(destination=destination / design.name, take_vhdl=False, **options)
 
     def _instance_names(self) -> list[str]:
         return [f"i_{design.name}" for design in self._subdesigns]
@@ -213,11 +222,21 @@ class Sequential(Design):
         destination: SavablePath | Path,
         take_vhdl: bool = True,
         shared_destination: Path | None = None,
+        use_bram: bool = False,
+        use_lut_mult: bool | None = None,
+        num_mult: int | None = None,
     ) -> None:
         """Writes the design of all layers and the file which connects them.
 
         :param shared_destination: Verilog only, folder for the modules which
             several layers use (default: destination / "shared")
+        :param use_bram: Verilog only, the layers which can keep their parameters
+            in a BRAM (Linear) do so instead of a ROM of logic cells
+        :param use_lut_mult: Verilog only, multipliers in logic cells (True) or in DSP
+            slices (False) for the layers with a multiplier (Linear, Conv1d, Softmax),
+            default: the one of the layer
+        :param num_mult: Verilog only, number of parallel multipliers of the layers which have
+            the option (Linear, Conv1d), default: the one of the layer
         """
         if take_vhdl:
             if isinstance(destination, Path):
@@ -229,7 +248,11 @@ class Sequential(Design):
             if not isinstance(destination, Path):
                 raise TypeError("The Verilog export needs a pathlib.Path")
             self._save_verilog(
-                destination, shared_destination or destination / "shared"
+                destination,
+                shared_destination or destination / "shared",
+                use_bram,
+                use_lut_mult,
+                num_mult,
             )
 
     def _save_vhdl(self, destination: SavablePath) -> None:
@@ -250,16 +273,17 @@ class Sequential(Design):
         )
         destination.create_subpath(self.name).as_file(".vhd").write(network_template)
 
-    def _save_verilog(self, destination: Path, shared_destination: Path) -> None:
-        """Writes the layers and the top-level module which connects them.
-
-        Same steps as _save_vhdl: the layers are written first, then their
-        signals, connections and instances are filled into the template. The
-        ports of each layer are read from the top module in its subfolder.
-        DATA_IN and DATA_OUT of the network have their own parameter for the
-        bitwidth, as they can differ, e.g. if DATA_OUT is the index of ArgMax.
-        """
-        self._save_verilog_subdesigns(destination, shared_destination)
+    def _save_verilog(
+        self,
+        destination: Path,
+        shared_destination: Path,
+        use_bram: bool = False,
+        use_lut_mult: bool | None = None,
+        num_mult: int | None = None,
+    ) -> None:
+        self._save_verilog_subdesigns(
+            destination, shared_destination, use_bram, use_lut_mult, num_mult
+        )
         feature_layers = list(self._layers_with_feature_num())
         if not feature_layers:
             raise NotImplementedError(
