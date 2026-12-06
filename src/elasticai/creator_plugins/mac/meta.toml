@@ -4,5 +4,5 @@ version = "0.2"
 api_version = "0.1"
 target_runtime = "verilog"
 target_platform = "FPGA"
-generated = ["mac_array", "mac_bram", "uint_to_int"]
-static_files = ["mac_core.v"]
+generated = ["mac_core", "mac_core_seq", "uint_to_int"]
+static_files = []

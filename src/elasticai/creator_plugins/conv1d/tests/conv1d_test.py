@@ -75,16 +75,7 @@ def flatten(values: list) -> list[int]:
     return np.asarray(values).reshape(-1).tolist()
 
 
-@cocotb.test()
-@eai_testbench
-async def conv1d_tb(
-    dut,
-    bitwidth: int,
-    data_in: list[list[int]],
-    expected: list[list[int]],
-    cycles: int,
-    **_,
-):
+def start_clock(dut) -> None:
     dut.CLK_SYS.value = 0
     dut.RSTN.value = 0
     dut.EN.value = 0
@@ -96,6 +87,17 @@ async def conv1d_tb(
         dut.PARAM_ADR.value = 0
         dut.PARAM_DIN.value = 0
     cocotb.start_soon(Clock(dut.CLK_SYS, PERIOD_NS, unit="ns").start())
+
+
+async def run_conv1d(
+    dut,
+    bitwidth: int,
+    data_in: list[list[int]],
+    expected: list[list[int]],
+    cycles: int,
+) -> None:
+    dut.EN.value = 0
+    dut.DO_CALC.value = 0
     await ClockCycles(dut.CLK_SYS, 4)
     for idx in range(8):
         dut.RSTN.value = idx % 2
@@ -200,6 +202,21 @@ async def conv1d_tb(
     await RisingEdge(dut.DATA_VALID)
     await ReadOnly()
     assert unpack(str(dut.DATA_OUT.value), bitwidth) == expected[0]
+    await ClockCycles(dut.CLK_SYS, 1)
+
+
+@cocotb.test()
+@eai_testbench
+async def conv1d_tb(
+    dut,
+    bitwidth: int,
+    data_in: list[list[int]],
+    expected: list[list[int]],
+    cycles: int,
+    **_,
+):
+    start_clock(dut)
+    await run_conv1d(dut, bitwidth, data_in, expected, cycles)
 
 
 TEMPLATE_WEIGHTS = [[-12, 11, -10, 9], [-8, 7, -6, 5], [-4, 3, -2, 1]]

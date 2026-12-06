@@ -5,6 +5,7 @@ import elasticai.creator.ir2verilog as ir
 from elasticai.creator.file_generation import find_project_root as get_path_to_build
 from elasticai.creator.ir import Registry, attribute
 from elasticai.creator.ir2verilog import Ir2Verilog, factory
+from elasticai.creator_plugins.mac.utils import mac_core_parameters
 
 
 def _load_and_plugin(
@@ -178,8 +179,14 @@ def load_and_plugin(
             type=multiplier,
             id="",
             params={"BITWIDTH": params["BITWIDTH"]},
-            packages=["multipliers", "mac"]
-            + (["adders"] if "lut" in multiplier else []),
+            packages=["multipliers"] + (["adders"] if "lut" in multiplier else []),
+            path2save=shared_dir,
+        )
+        _load_and_plugin(
+            type="mac_core",
+            id="",
+            params=mac_core_parameters(params),
+            packages=["mac"],
             path2save=shared_dir,
         )
         return
@@ -205,6 +212,13 @@ def load_and_plugin(
         type=multiplier,
         id="",
         params={"BITWIDTH": params["BITWIDTH"]},
-        packages=["multipliers", "mac"] + (["adders"] if "lut" in multiplier else []),
+        packages=["multipliers"] + (["adders"] if "lut" in multiplier else []),
+        path2save=shared_dir,
+    )
+    _load_and_plugin(
+        type="mac_core",
+        id="",
+        params=mac_core_parameters(params),
+        packages=["mac"],
         path2save=shared_dir,
     )

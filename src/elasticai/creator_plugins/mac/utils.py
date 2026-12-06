@@ -24,6 +24,22 @@ def load_and_plugin(
         (build_dir / name).write_text("".join(content))
 
 
+def mac_core_parameters(params: dict[str, Any]) -> dict[str, Any]:
+    """Parameters of the type mac_core (or mac_core_seq) for the parameters of a layer.
+
+    :param params: Parameters of the layer with BITWIDTH, NUM_MULT, BITS_SCALE_BIAS,
+        BITS_SCALE_DOUT and optionally BITS_OVERSIZE (default: 1)
+    :return: The five parameters of the MAC core
+    """
+    return {
+        "BITWIDTH": params["BITWIDTH"],
+        "NUM_MULT": params["NUM_MULT"],
+        "BITS_OVERSIZE": params.get("BITS_OVERSIZE", 1),
+        "BITS_SCALE_BIAS": params["BITS_SCALE_BIAS"],
+        "BITS_SCALE_DOUT": params["BITS_SCALE_DOUT"],
+    }
+
+
 def estimate_bits_oversize(
     weights: list[list[int]],
     bias: list[int],
