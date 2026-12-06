@@ -58,8 +58,8 @@ def test_tanh_is_the_function_of_the_vhdl_design() -> None:
 def test_memory_layout_of_the_autoencoder() -> None:
     assert num_params([32, 20, 14, 3]) == 999
     assert layer_offsets([32, 20, 14, 3]) == [0, 660, 954]
-    assert computation_cycles([32, 20, 14, 3], 4) == 1 + (20 * 9 + 2) + (14 * 6 + 2) + (
-        3 * 5 + 2
+    assert computation_cycles([32, 20, 14, 3], 4) == 1 + (20 * 8 + 2) + (14 * 5 + 2) + (
+        3 * 4 + 2
     )
 
 
