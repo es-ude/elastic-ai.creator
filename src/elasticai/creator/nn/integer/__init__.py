@@ -1,0 +1,13 @@
+from .avgpooling1d import AVGPooling1d as AVGPooling1d
+from .avgpooling1dflatten import AVGPooling1dFlatten as AVGPooling1dFlatten
+from .batchnorm1d import BatchNorm1d as BatchNorm1d
+from .conv1d import Conv1d as Conv1d
+from .conv1dbn import Conv1dBN as Conv1dBN
+from .hardsigmoid import HardSigmoid as HardSigmoid
+from .hardtanh import HardTanh as HardTanh
+from .linear import Linear as Linear
+from .maxpooling import MaxPooling1d as MaxPooling1d
+from .quant_utils import SimQuant as SimQuant
+from .relu import ReLU as ReLU
+from .sequential import Sequential as Sequential
+from .softmax import SoftmaxLUT as SoftmaxLUT
