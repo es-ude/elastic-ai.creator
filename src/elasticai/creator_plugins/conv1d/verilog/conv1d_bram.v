@@ -3,15 +3,16 @@
 // Engineer:        AE
 //
 // Create Date:     06.12.2026, 10:00:00
-// Last Change:     06.12.2026, 10:00:00
+// Last Change:     07.12.2026, 08:45:00
 // Copied on: 	    §{date_copy_created}
 // Module Name:     1D convolution layer with BRAM (only inference, no padding)
 // Target Devices:  FPGA
-// Tool Versions:   1v1
+// Tool Versions:   1v2
 // Processing:      Same interface and data ordering as CONV1D_ARRAY. Weights and bias
 //                  are not constants but are stored in one dual port BRAM: port A streams
 //                  one word with the weights of all NUM_MULT multipliers per cycle, port B
-//                  reads the bias of the current output channel. The values selected from DATA_IN
+//                  reads the bias of the current output channel. The read address of each
+//                  multiplier is a register that is advanced by constant steps. The values selected from DATA_IN
 //                  are registered in front of the MAC, so the long path through the address
 //                  calculation and the input multiplexer ends in this register. The BRAM output
 //                  register delays the weights and the bias by the same cycle, the control signals of
@@ -83,6 +84,7 @@ module CONV1D_BRAM#(
     localparam integer BITS_GROUP = (NUM_GROUPS > 1) ? $clog2(NUM_GROUPS) : 1;
     localparam integer BITS_WEIGHT = (CH_OUT * NUM_GROUPS > 1) ? $clog2(CH_OUT * NUM_GROUPS) : 1;
     localparam integer BITS_NEURON = (CH_OUT > 1) ? $clog2(CH_OUT) : 1;
+    localparam integer BITS_KERNEL = (KERNEL_SIZE > 1) ? $clog2(KERNEL_SIZE) : 1;
 
     localparam integer BIAS_BASE = CH_OUT * NUM_GROUPS;
     localparam integer RAM_DEPTH = BIAS_BASE + CH_OUT;
@@ -101,6 +103,7 @@ module CONV1D_BRAM#(
     reg [BITS_WEIGHT-1:0] cnt_weight;
     reg [BITS_NEURON-1:0] cnt_neuron, idx_bias;
     wire do_operation, streaming, last_group, last_position, last_neuron;
+    wire step_group, step_position;
     wire [NUM_MULT*BITWIDTH-1:0] mac_data, mac_weights;
     wire [BITWIDTH-1:0] mac_bias, mac_dout;
     wire [SIZE_OUTPUT*BITWIDTH-1:0] data_out_next;
@@ -155,19 +158,42 @@ module CONV1D_BRAM#(
         .DOUT_B(bram_dout_b)
     );
 
-    genvar lane, grp;
+    assign step_group = streaming && !last_group;
+    assign step_position = streaming && last_group && !last_position;
+
+    genvar lane;
     generate
         for (lane = 0; lane < NUM_MULT; lane = lane + 1) begin : g_lane
-            wire [NUM_GROUPS*BITS_ADR-1:0] offsets;
-            wire [BITS_ADR-1:0] address;
+            localparam integer OFFSET_START = (lane / KERNEL_SIZE) * LENGTH + (lane % KERNEL_SIZE);
+            localparam integer KERNEL_START = lane % KERNEL_SIZE;
+            localparam integer KERNEL_STEP = NUM_MULT % KERNEL_SIZE;
+            localparam integer ADR_STEP = (NUM_MULT / KERNEL_SIZE) * LENGTH + KERNEL_STEP;
+            localparam integer ADR_STEP_WRAP = ADR_STEP + LENGTH - KERNEL_SIZE;
 
-            for (grp = 0; grp < NUM_GROUPS; grp = grp + 1) begin : g_offset
-                assign offsets[grp*BITS_ADR +: BITS_ADR] =
-                    ((grp*NUM_MULT + lane) / KERNEL_SIZE) * LENGTH + ((grp*NUM_MULT + lane) % KERNEL_SIZE);
-            end
+            reg [BITS_ADR-1:0] address;
+            reg [BITS_KERNEL-1:0] kernel_idx;
+            wire [BITS_KERNEL:0] kernel_sum;
+            wire kernel_wrap;
 
-            assign address = position + offsets[cnt_group*BITS_ADR +: BITS_ADR];
+            assign kernel_sum = kernel_idx + KERNEL_STEP;
+            assign kernel_wrap = (kernel_sum >= KERNEL_SIZE);
             assign mac_data[lane*BITWIDTH +: BITWIDTH] = DATA_IN[address*BITWIDTH +: BITWIDTH];
+
+            always@(posedge CLK_SYS) begin
+                if(~RSTN) begin
+                    address <= FIRST_POS + OFFSET_START;
+                    kernel_idx <= KERNEL_START;
+                end else if(step_group) begin
+                    address <= address + (kernel_wrap ? ADR_STEP_WRAP : ADR_STEP);
+                    kernel_idx <= (kernel_wrap) ? kernel_sum - KERNEL_SIZE : kernel_sum;
+                end else if(step_position) begin
+                    address <= position + STRIDE + OFFSET_START;
+                    kernel_idx <= KERNEL_START;
+                end else begin
+                    address <= FIRST_POS + OFFSET_START;
+                    kernel_idx <= KERNEL_START;
+                end
+            end
         end
     endgenerate
 
