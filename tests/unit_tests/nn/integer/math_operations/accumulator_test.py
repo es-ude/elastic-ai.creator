@@ -2,8 +2,8 @@ import warnings
 
 import pytest
 
-from ..quant_utils.QParams import QuantScheme
-from .accumulator import accumulator_bits
+from elasticai.creator.nn.integer.math_operations.accumulator import accumulator_bits
+from elasticai.creator.nn.integer.quant_utils.QParams import QuantScheme
 
 
 @pytest.mark.parametrize(
