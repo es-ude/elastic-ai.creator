@@ -4,9 +4,6 @@ from torch.nn import functional as F
 
 from elasticai.creator.nn.integer.linear.linear import Linear
 from elasticai.creator.nn.integer.math_operations.math_operations import MathOperations
-from elasticai.creator.nn.integer.quant_utils.calculate_quant_params import (
-    calculate_asymmetric_quant_params,
-)
 from elasticai.creator.nn.integer.quant_utils.Observers import GlobalMinMaxObserver
 from elasticai.creator.nn.integer.quant_utils.parameter_quantization import (
     AccumulatorQParams,
@@ -64,45 +61,24 @@ def inputs():
 
 
 @pytest.fixture
-def eps():
-    return torch.tensor(
-        (torch.finfo(torch.float32).eps),
-        dtype=torch.float32,
-        requires_grad=False,
-    )
-
-
-@pytest.fixture
-def inputs_quant_params(inputs, eps):
-    inputs_scale_factor, inputs_zero_point, inputs_min_float, inputs_max_float = (
-        calculate_asymmetric_quant_params(
-            min_float=inputs.min(),
-            max_float=inputs.max(),
-            min_quant=torch.tensor([-128], dtype=torch.int32),
-            max_quant=torch.tensor([127], dtype=torch.int32),
-            eps=eps,
-        )
-    )
-    return (inputs_scale_factor, inputs_zero_point, inputs_min_float, inputs_max_float)
-
-
-@pytest.fixture
-def weights_quant_params(linear_layer, eps):
-    weights_scale_factor, weights_zero_point, weights_min_float, weights_max_float = (
-        calculate_asymmetric_quant_params(
-            min_float=linear_layer.weight.min(),
-            max_float=linear_layer.weight.max(),
-            min_quant=torch.tensor([-128], dtype=torch.int32),
-            max_quant=torch.tensor([127], dtype=torch.int32),
-            eps=eps,
-        )
-    )
-
+def inputs_quant_params():
+    # range [-1.0, 0.5] mapped onto [-128, 127]
     return (
-        weights_scale_factor,
-        weights_zero_point,
-        weights_min_float,
-        weights_max_float,
+        torch.tensor([0.0058823530562222], dtype=torch.float32),
+        torch.tensor([42], dtype=torch.int32),
+        torch.tensor(-1.0, dtype=torch.float32),
+        torch.tensor(0.5, dtype=torch.float32),
+    )
+
+
+@pytest.fixture
+def weights_quant_params():
+    # range [-1.2, 1.2] mapped onto [-128, 127]
+    return (
+        torch.tensor([0.00941176526248455], dtype=torch.float32),
+        torch.tensor([0], dtype=torch.int32),
+        torch.tensor(-1.2, dtype=torch.float32),
+        torch.tensor(1.2, dtype=torch.float32),
     )
 
 
@@ -119,7 +95,7 @@ def bias_quant_params(inputs_quant_params, weights_quant_params):
 
 
 @pytest.fixture
-def outputs_quant_params(linear_layer, inputs, bias_quant_params, eps):
+def outputs_quant_params(linear_layer, inputs, bias_quant_params):
     linear_layer.train()
     linear_layer.inputs_QParams.update_quant_params(inputs)
     linear_layer.weight_QParams.update_quant_params(linear_layer.weight)
@@ -132,15 +108,11 @@ def outputs_quant_params(linear_layer, inputs, bias_quant_params, eps):
 
     outputs = F.linear(inputs, weight, bias)
 
-    outputs_scale_factor, outputs_zero_point, outputs_min_float, outputs_max_float = (
-        calculate_asymmetric_quant_params(
-            min_float=outputs.min(),
-            max_float=outputs.max(),
-            min_quant=torch.tensor([-128], dtype=torch.int32),
-            max_quant=torch.tensor([127], dtype=torch.int32),
-            eps=eps,
-        )
-    )
+    # outputs range [-1.5482, 0.4541] mapped onto [-128, 127]
+    outputs_scale_factor = torch.tensor([0.007852474227547646], dtype=torch.float32)
+    outputs_zero_point = torch.tensor([69], dtype=torch.int32)
+    outputs_min_float = torch.tensor(-1.5482354164123535, dtype=torch.float32)
+    outputs_max_float = torch.tensor(0.4541454017162323, dtype=torch.float32)
 
     return (
         outputs,
