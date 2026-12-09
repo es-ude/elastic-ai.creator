@@ -3,17 +3,18 @@
 // Engineer:        AE
 //
 // Create Date:     28.11.2026, 19:18:28
-// Last Change:     04.12.2026, 13:04:06
+// Last Change:     07.12.2026, 08:40:00
 // Copied on: 	    §{date_copy_created}
 // Module Name:     1D convolution layer (only inference, no padding)
 // Target Devices:  FPGA
-// Tool Versions:   1v2
+// Tool Versions:   1v3
 // Processing:      The rising edge of DO_CALC starts a run. One MAC core computes all
 //                  output values one after the other: for each output channel the
 //                  L_OUT = (LENGTH - KERNEL_SIZE) / STRIDE + 1 positions. In every
 //                  cycle each multiplier reads its value directly from DATA_IN, the
-//                  input data is neither copied nor buffered. DATA_IN has to be
-//                  stable during a run. A run takes
+//                  input data is neither copied nor buffered. The read address of
+//                  each multiplier is a register that is advanced by constant steps.
+//                  DATA_IN has to be stable during a run. A run takes
 //                  CH_OUT * L_OUT * CH_IN * KERNEL_SIZE / NUM_MULT + 2 cycles.
 //                  DATA_VALID is low while EN is low. EN low during a run aborts
 //                  it, DATA_VALID stays low until the next complete run.
@@ -78,6 +79,7 @@ module CONV1D_ARRAY#(
     localparam integer BITS_GROUP = (NUM_GROUPS > 1) ? $clog2(NUM_GROUPS) : 1;
     localparam integer BITS_WEIGHT = (CH_OUT * NUM_GROUPS > 1) ? $clog2(CH_OUT * NUM_GROUPS) : 1;
     localparam integer BITS_NEURON = (CH_OUT > 1) ? $clog2(CH_OUT) : 1;
+    localparam integer BITS_KERNEL = (KERNEL_SIZE > 1) ? $clog2(KERNEL_SIZE) : 1;
 
     // --- Accumulator oversizing, has to fit to BIAS and WEIGHTS
     localparam integer BITS_OVERSIZE = $clog2(SIZE_WINDOW + 1);
@@ -96,6 +98,7 @@ module CONV1D_ARRAY#(
     reg [BITS_WEIGHT-1:0] cnt_weight;
     reg [BITS_NEURON-1:0] cnt_neuron, idx_bias;
     wire do_operation, last_group, last_position, last_neuron;
+    wire stream, step_group, step_position;
     wire [NUM_MULT*BITWIDTH-1:0] mac_data, mac_weights;
     wire [BITWIDTH-1:0] mac_bias, mac_dout;
     wire [SIZE_OUTPUT*BITWIDTH-1:0] data_out_next;
@@ -112,19 +115,43 @@ module CONV1D_ARRAY#(
     assign mac_weights = WEIGHTS[cnt_weight*NUM_MULT*BITWIDTH +: NUM_MULT*BITWIDTH];
 
     // --- Each multiplier reads its value of the window directly from DATA_IN
-    genvar lane, grp;
+    assign stream = do_operation && !flush;
+    assign step_group = stream && !last_group;
+    assign step_position = stream && last_group && !last_position;
+
+    genvar lane;
     generate
         for (lane = 0; lane < NUM_MULT; lane = lane + 1) begin : g_lane
-            wire [NUM_GROUPS*BITS_ADR-1:0] offsets;
-            wire [BITS_ADR-1:0] address;
+            localparam integer OFFSET_START = (lane / KERNEL_SIZE) * LENGTH + (lane % KERNEL_SIZE);
+            localparam integer KERNEL_START = lane % KERNEL_SIZE;
+            localparam integer KERNEL_STEP = NUM_MULT % KERNEL_SIZE;
+            localparam integer ADR_STEP = (NUM_MULT / KERNEL_SIZE) * LENGTH + KERNEL_STEP;
+            localparam integer ADR_STEP_WRAP = ADR_STEP + LENGTH - KERNEL_SIZE;
 
-            for (grp = 0; grp < NUM_GROUPS; grp = grp + 1) begin : g_offset
-                assign offsets[grp*BITS_ADR +: BITS_ADR] =
-                    ((grp*NUM_MULT + lane) / KERNEL_SIZE) * LENGTH + ((grp*NUM_MULT + lane) % KERNEL_SIZE);
-            end
+            reg [BITS_ADR-1:0] address;
+            reg [BITS_KERNEL-1:0] kernel_idx;
+            wire [BITS_KERNEL:0] kernel_sum;
+            wire kernel_wrap;
 
-            assign address = position + offsets[cnt_group*BITS_ADR +: BITS_ADR];
+            assign kernel_sum = kernel_idx + KERNEL_STEP;
+            assign kernel_wrap = (kernel_sum >= KERNEL_SIZE);
             assign mac_data[lane*BITWIDTH +: BITWIDTH] = DATA_IN[address*BITWIDTH +: BITWIDTH];
+
+            always@(posedge CLK_SYS) begin
+                if(~RSTN) begin
+                    address <= FIRST_POS + OFFSET_START;
+                    kernel_idx <= KERNEL_START;
+                end else if(step_group) begin
+                    address <= address + (kernel_wrap ? ADR_STEP_WRAP : ADR_STEP);
+                    kernel_idx <= (kernel_wrap) ? kernel_sum - KERNEL_SIZE : kernel_sum;
+                end else if(step_position) begin
+                    address <= position + STRIDE + OFFSET_START;
+                    kernel_idx <= KERNEL_START;
+                end else begin
+                    address <= FIRST_POS + OFFSET_START;
+                    kernel_idx <= KERNEL_START;
+                end
+            end
         end
     endgenerate
 
