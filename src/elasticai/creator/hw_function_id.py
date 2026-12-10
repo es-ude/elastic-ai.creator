@@ -3,11 +3,63 @@ from collections.abc import Callable, Iterable, Iterator
 from hashlib import blake2b, file_digest
 from pathlib import Path
 
+VHDL_SUFFIXES = (".vhd", ".vhdl")
+
+
+def normalize_vhdl(text: str) -> str:
+    """VHDL code without comments and with runs of white space reduced to one space.
+
+    Line comments (--) and block comments (/* */) are removed. Text in double quotes
+    (strings) and character literals stay as they are.
+
+    :param text: Content of a VHDL file
+    :return: Code which is the same for files which differ only in comments and white space
+    """
+    out: list[str] = []
+    i, size = 0, len(text)
+    while i < size:
+        char, pair = text[i], text[i : i + 2]
+        if char == "'" and text[i + 2 : i + 3] == "'":
+            out.append(text[i : i + 3])
+            i += 3
+        elif char == '"':
+            end = i + 1
+            while end < size:
+                if text[end] == '"':
+                    if text[end + 1 : end + 2] != '"':
+                        break
+                    end += 1
+                end += 1
+            out.append(text[i : end + 1])
+            i = end + 1
+        elif pair == "--":
+            end = text.find("\n", i)
+            i = size if end < 0 else end
+        elif pair == "/*":
+            end = text.find("*/", i + 2)
+            i = size if end < 0 else end + 2
+            _add_space(out)
+        elif char.isspace():
+            _add_space(out)
+            i += 1
+        else:
+            out.append(char)
+            i += 1
+    return "".join(out).strip()
+
+
+def _add_space(out: list[str]) -> None:
+    if out and out[-1] != " ":
+        out.append(" ")
+
 
 class HwFunctionIdUpdater:
     """Hash all files in `build_dir` except for `target_file` and uses `replace_id_fn` to write the result to `target_file`.
 
     The id will stay the same, if none of the files, except for the target file changed.
+    Comments and white space of VHDL files (.vhd, .vhdl) are not part of the hash, so the id
+    stays the same if only comments or the formatting of these files change. Other files are
+    hashed as they are.
 
     You can use the optional `file_filter` to exclude additional files from the id computation.
     Example:
@@ -95,6 +147,10 @@ class _HwFunctionIdHash:
         h = self._hash()
 
         if isinstance(lines, Path):
+            if lines.suffix.lower() in VHDL_SUFFIXES:
+                h.update(normalize_vhdl(lines.read_text()).encode())
+                self._digests.append(h.digest())
+                return
             with open(lines, "rb") as f:
                 self._digests.append(file_digest(f, self._hash).digest())
         else:
