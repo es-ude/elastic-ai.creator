@@ -62,10 +62,43 @@ The algorithm is basically as follows
     file_digests := sort(file_hashes)
     skeleton_id := hash(file_digests)
 
+The hash of a VHDL file (`.vhd`, `.vhdl`) ignores comments and white space, so the id stays the same
+if only comments or the formatting of a file change. Other files are hashed as they are.
+
 ### Hw Function ID in VHDL
 
 In VHDL we include the hardware function id as a constant from a package
 called `skeleton_pkg`.
+
+## Verilog skeleton for networks
+
+`verilog/skeleton_network.v` (`SKELETON_NETWORK`) is the skeleton for a network with a read port for the
+input values and the parallel output vector (generated Verilog networks, MLP engine). It speaks the SPI
+protocol of the test environment (24 bit frame) and holds the input values in a distributed RAM, which the
+network reads by address (`NET_ADR_IN`, `NET_DATA_IN`). The address map is described in the header of the file.
+The rest of the board design of the ENV5 (top module, SPI middleware, `test_dut.v.in`) stays in
+`utils/template/fpga_env5`.
+
+### Hash of the network
+
+`VerilogHwFunctionIdUpdater` in `hw_function_id.py` calculates a 64 bit hash of the Verilog files of the
+generated network (`calculate_verilog_hash`) and writes it into the line
+`localparam [63:0] NETWORK_HASH = 64'h...;` of the skeleton. Comments and white space of the files are not
+part of the hash, the relative paths of the files are. The skeleton itself (and, with `file_filter`, other
+files of the board design) is not part of it. The registers `HASH_0 ... HASH_7` (addresses 7 to 14 of the
+register area) give the hash byte by byte, most significant byte first, so the bytes are in the order of
+the hex digits of the hash.
+
+```python
+skeleton_file = build_dir / "skeleton_network.v"
+copy2(Path(str(files(skeleton))) / "verilog" / "skeleton_network.v", skeleton_file)
+updater = VerilogHwFunctionIdUpdater(build_dir, skeleton_file)
+updater.compute_id()
+updater.write_id()
+print(updater.id.hex())
+```
+
+Call it after all files of the network are generated; the hash is 0 as long as it is not set.
 
 ## HW accelerator meta description 
 
