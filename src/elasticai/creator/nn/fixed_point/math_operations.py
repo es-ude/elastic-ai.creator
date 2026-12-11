@@ -1,3 +1,4 @@
+import math
 from typing import cast
 
 import torch
@@ -59,6 +60,31 @@ class MathOperations(LinearOps, Conv1dOps, Conv2dOps, LSTMOps):
 
     def quantize_truncate(self, a: torch.Tensor) -> torch.Tensor:
         return self._floor(a)
+
+    @property
+    def lsb(self) -> float:
+        """Value of one step of the fixed-point format."""
+        return self.config.config.minimum_step_as_rational
+
+    def init_parameter(
+        self,
+        param: torch.Tensor,
+        fan_in: int,
+        min_steps: float = 0.0,
+        generator: torch.Generator | None = None,
+    ) -> torch.Tensor:
+        """Fill param in place with values from U(-bound, bound).
+
+        bound = max(1 / sqrt(fan_in), min_steps * LSB), at most the largest
+        value of the format. With min_steps = 0 this is the default bound of
+        torch.nn.Linear and torch.nn.Conv1d. With min_steps > 0.5 a part of the
+        values is not rounded to zero by quantize.
+        """
+        bound = max(1.0 / math.sqrt(fan_in), min_steps * self.lsb)
+        bound = min(bound, self.config.maximum_as_rational)
+        with torch.no_grad():
+            param.uniform_(-bound, bound, generator=generator)
+        return param
 
     def twos_scaling(self, a: torch.Tensor) -> torch.Tensor:
         return torch.pow(2, a)
