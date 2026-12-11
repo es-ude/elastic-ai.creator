@@ -3,11 +3,10 @@ from random import Random
 import cocotb
 import pytest
 from cocotb.triggers import Timer
-from torch import int32, tensor
+from torch import tensor
 
 from elasticai.creator.arithmetic import FxpParams
 from elasticai.creator.nn.fixed_point import MaxPooling1d as FxpMaxPooling1d
-from elasticai.creator.nn.integer.maxpooling import MaxPooling1d
 from elasticai.creator.testing import CocotbTestFixture, eai_testbench
 from elasticai.creator_plugins import pooling
 from elasticai.creator_plugins.pooling.utils import load_and_plugin
@@ -55,21 +54,17 @@ def model_maxpooling1d(
     num_inputs: int,
     num_channels: int,
     kernel_size: int,
+    stride: int | None = None,
 ) -> list[int]:
-    """Integer-only layer as reference model."""
-    layer = MaxPooling1d(
-        name="maxpooling1d",
-        in_features=num_inputs,
-        out_features=num_inputs // kernel_size,
-        in_num_dimensions=num_channels,
-        out_num_dimensions=num_channels,
-        kernel_size=kernel_size,
-        quant_bits=bitwidth_in,
-    )
-    layer.eval()
-    xin = tensor(sample, dtype=int32).view(1, num_channels, num_inputs)
-    xout = layer.int_forward(xin).flatten().tolist()
-    return [val >> (bitwidth_in - bitwidth_out) for val in xout]
+    """Windows start at w*stride, no padding"""
+    stride = kernel_size if stride is None else stride
+    shift = bitwidth_in - bitwidth_out
+    result = []
+    for channel in range(num_channels):
+        row = sample[channel * num_inputs : (channel + 1) * num_inputs]
+        for start in range(0, num_inputs - kernel_size + 1, stride):
+            result.append(max(row[start : start + kernel_size]) >> shift)
+    return result
 
 
 @cocotb.test()
@@ -140,8 +135,8 @@ def test_template(cocotb_test_fixture: CocotbTestFixture):
 
 @pytest.mark.simulation
 @pytest.mark.parametrize(
-    "bitwidth_in, bitwidth_out, num_inputs, num_channels, kernel_size",
-    [(10, 8, 7, 3, 3)],
+    "bitwidth_in, bitwidth_out, num_inputs, num_channels, kernel_size, stride",
+    [(10, 8, 7, 3, 3, 3), (8, 8, 9, 2, 3, 2)],
 )
 def test_build(
     cocotb_test_fixture: CocotbTestFixture,
@@ -150,6 +145,7 @@ def test_build(
     num_inputs: int,
     num_channels: int,
     kernel_size: int,
+    stride: int,
 ):
     stimuli = build_stimuli(bitwidth_in, num_inputs, num_channels)
     expected = [
@@ -160,6 +156,7 @@ def test_build(
             num_inputs,
             num_channels,
             kernel_size,
+            stride,
         )
         for sample in stimuli
     ]
@@ -174,6 +171,7 @@ def test_build(
             "NUM_INPUTS": num_inputs,
             "NUM_CHANNELS": num_channels,
             "KERNEL_SIZE": kernel_size,
+            "STRIDE": stride,
         },
         packages=["pooling"],
         path2save=cocotb_test_fixture.get_artifact_dir() / "verilog",
@@ -183,8 +181,8 @@ def test_build(
 
 @pytest.mark.simulation
 @pytest.mark.parametrize(
-    "total_bits, frac_bits, num_inputs, num_channels, kernel_size",
-    [(6, 3, 8, 2, 2), (8, 5, 11, 3, 3)],
+    "total_bits, frac_bits, num_inputs, num_channels, kernel_size, stride",
+    [(6, 3, 8, 2, 2, None), (8, 5, 11, 3, 3, None), (8, 4, 10, 2, 3, 2)],
 )
 def test_codesign(
     cocotb_test_fixture: CocotbTestFixture,
@@ -193,12 +191,10 @@ def test_codesign(
     num_inputs: int,
     num_channels: int,
     kernel_size: int,
+    stride: int | None,
 ):
     layer = FxpMaxPooling1d(
-        total_bits=total_bits,
-        in_features=num_inputs,
-        kernel_size=kernel_size,
-        num_channels=num_channels,
+        total_bits=total_bits, kernel_size=kernel_size, stride=stride
     )
     step = 2.0**-frac_bits
     stimuli = build_stimuli(total_bits, num_inputs, num_channels)

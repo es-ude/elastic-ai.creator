@@ -14,12 +14,14 @@ class MaxPooling1d(Design):
         in_features: int,
         num_channels: int,
         kernel_size: int,
+        stride: int | None = None,
     ) -> None:
         super().__init__(name)
         self._total_bits = total_bits
         self._in_features = in_features
         self._num_channels = num_channels
         self._kernel_size = kernel_size
+        self._stride = kernel_size if stride is None else stride
 
     @property
     def in_feature_num(self) -> int:
@@ -27,7 +29,9 @@ class MaxPooling1d(Design):
 
     @property
     def out_feature_num(self) -> int:
-        return self._num_channels * (self._in_features // self._kernel_size)
+        return self._num_channels * (
+            (self._in_features - self._kernel_size) // self._stride + 1
+        )
 
     @property
     def port(self) -> Port:
@@ -47,6 +51,7 @@ class MaxPooling1d(Design):
                 "NUM_INPUTS": self._in_features,
                 "NUM_CHANNELS": self._num_channels,
                 "KERNEL_SIZE": self._kernel_size,
+                "STRIDE": self._stride,
             },
             packages=["pooling"],
             path2save=destination,

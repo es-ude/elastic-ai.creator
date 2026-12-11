@@ -242,10 +242,19 @@ def test_build(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, num_inputs
 
 @pytest.mark.simulation
 @pytest.mark.parametrize(
-    "total_bits, frac_bits, num_inputs, num_channels",
+    "total_bits, frac_bits, num_inputs, num_channels, kernel_size, stride",
     [
-        (6, 3, 8, 2),  # power of two: a shift is sufficient
-        (8, 5, 5, 3),  # other length: uses the multiplier and the zero points
+        (6, 3, 8, 2, None, None),  # power of two: a shift is sufficient
+        (
+            8,
+            5,
+            5,
+            3,
+            None,
+            None,
+        ),  # other length: uses the multiplier and the zero points
+        (6, 3, 8, 2, 4, None),  # windows of a power of two
+        (6, 3, 8, 2, 4, 2),  # overlapping windows
     ],
 )
 def test_codesign(
@@ -254,12 +263,14 @@ def test_codesign(
     frac_bits: int,
     num_inputs: int,
     num_channels: int,
+    kernel_size: int | None,
+    stride: int | None,
 ):
     layer = AvgPooling1d(
         total_bits=total_bits,
         frac_bits=frac_bits,
-        in_features=num_inputs,
-        num_channels=num_channels,
+        kernel_size=kernel_size,
+        stride=stride,
     )
     step = 2.0**-frac_bits
     stimuli = build_stimuli(total_bits, num_inputs, num_channels)
