@@ -1,5 +1,6 @@
 from .argmax import ArgMax as ArgMax
 from .avgpooling1d import AvgPooling1d as AvgPooling1d
+from .concatenate import Concatenate as Concatenate
 from .conv1d import BatchNormedConv1d as BatchNormedConv1d
 from .conv1d import Conv1d as Conv1d
 from .conv2d import Conv2d as Conv2d
