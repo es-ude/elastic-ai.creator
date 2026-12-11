@@ -17,6 +17,9 @@ def maxpooling1d(impl: DataGraph, _: Registry) -> Iterable[Code]:
         raise ValueError("BITWIDTH_OUT must not be larger than BITWIDTH_IN")
     if not 1 <= impl.attributes["KERNEL_SIZE"] <= impl.attributes["NUM_INPUTS"]:
         raise ValueError("KERNEL_SIZE has to be between 1 and NUM_INPUTS")
+    stride = impl.attributes.get("STRIDE", impl.attributes["KERNEL_SIZE"])
+    if not 1 <= stride <= 2**31 - 1:
+        raise ValueError("STRIDE has to be at least 1")
     package_path = "elasticai.creator_plugins.pooling"
     path2file = "verilog/maxpooling1d.v"
     _template = (
@@ -26,6 +29,7 @@ def maxpooling1d(impl: DataGraph, _: Registry) -> Iterable[Code]:
         .parameter("NUM_INPUTS")
         .parameter("NUM_CHANNELS")
         .parameter("KERNEL_SIZE")
+        .parameter("STRIDE")
         .add_module_name()
         .set_prototype("\n".join(read_text(package_path, path2file)))
         .build()
@@ -37,7 +41,7 @@ def maxpooling1d(impl: DataGraph, _: Registry) -> Iterable[Code]:
             _template.substitute(
                 module_name=impl.attributes["name"].upper(),
                 date_copy_created=datetime.now().strftime("%m/%d/%Y, %H:%M:%S"),
-                **impl.attributes,
+                **(impl.attributes | {"STRIDE": stride}),
             ),
         )
     )

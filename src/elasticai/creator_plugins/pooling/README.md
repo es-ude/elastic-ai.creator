@@ -3,8 +3,8 @@
 This plugin provides combinatorial modules with the same interface as the
 activation functions (input `A`, output `Q`, no clock):
 
-- AvgPooling1d (global average over the sequence, FxP and integer-only)
-- MaxPooling1d (signed, stride = kernel size, no padding, no dilation)
+- AvgPooling1d (average over windows, by default over the whole sequence, no padding, FxP and integer-only)
+- MaxPooling1d (signed, any stride, no padding, no dilation)
 - Flatten1d
 - ArgMax (signed, lowest index wins on ties)
 
@@ -18,7 +18,7 @@ ArgMax: the number of values).
 | Module       | Parameters                                                                |
 |--------------|---------------------------------------------------------------------------|
 | AVGPOOLING1D | see below                                                                 |
-| MAXPOOLING1D | `BITWIDTH_IN`, `BITWIDTH_OUT`, `NUM_INPUTS`, `NUM_CHANNELS`, `KERNEL_SIZE` |
+| MAXPOOLING1D | `BITWIDTH_IN`, `BITWIDTH_OUT`, `NUM_INPUTS`, `NUM_CHANNELS`, `KERNEL_SIZE`, `STRIDE` |
 | FLATTEN1D    | `BITWIDTH_IN`, `BITWIDTH_OUT`, `NUM_INPUTS`, `NUM_CHANNELS`               |
 | ARGMAX       | `BITWIDTH_IN`, `BITWIDTH_OUT`, `NUM_INPUTS`                               |
 
@@ -33,13 +33,20 @@ The path through the comparators grows linearly with `KERNEL_SIZE`
 
 ## AvgPooling1d
 
-One output per channel, `Q` of channel `c` is at the index `c`:
+One output per window of `KERNEL_SIZE` values, the windows start `STRIDE` values
+apart (default `KERNEL_SIZE`, so they do not overlap). There are
+`(NUM_INPUTS - KERNEL_SIZE) // STRIDE + 1` windows per channel and no padding.
+The values at the end of the sequence which do not fill a window are ignored.
+The data ordering is the one of `MAXPOOLING1D`:
+`Q = [NUM_CHANNELS][(NUM_INPUTS - KERNEL_SIZE) / STRIDE + 1]`.
 
 ```text
-Q = saturate(floor((sum(A) - NUM_INPUTS * Z_X) * M_Q / 2^M_Q_SHIFT) + Z_Y)
+Q = saturate(floor((sum(window) - KERNEL_SIZE * Z_X) * M_Q / 2^M_Q_SHIFT) + Z_Y)
 ```
 
-Parameters: `BITWIDTH_IN`, `BITWIDTH_OUT`, `NUM_INPUTS`, `NUM_CHANNELS`, `Z_X`,
+Parameters: `BITWIDTH_IN`, `BITWIDTH_OUT`, `NUM_INPUTS`, `NUM_CHANNELS`,
+`KERNEL_SIZE` (default `NUM_INPUTS` in the generator, the global average),
+`STRIDE` (default `KERNEL_SIZE`), `Z_X`,
 `Z_Y`, `M_Q`, `M_Q_SHIFT`. Unlike the other modules, the output is saturated,
 so `BITWIDTH_OUT` may be smaller or larger than `BITWIDTH_IN`.
 
@@ -53,11 +60,11 @@ rounding adder is needed. `Linear` and `Conv1d` round half up instead.
   one step above the result of this module.
 - **Fixed-point** with the same format at input and output: the design of
   `nn.fixed_point.AvgPooling1d` chooses the parameters, so that the result is
-  bit exact for every length. For `NUM_INPUTS = 2^k` it uses
-  `Z_X = Z_Y = 0`, `M_Q = 1` and `M_Q_SHIFT = k`. For other lengths it uses
+  bit exact for every window size. For `KERNEL_SIZE = 2^k` it uses
+  `Z_X = Z_Y = 0`, `M_Q = 1` and `M_Q_SHIFT = k`. For other sizes it uses
   `Z_X = Z_Y = -2^(BITWIDTH_IN - 1)`, which makes all sums non-negative, and a
-  rounded up `M_Q / 2^M_Q_SHIFT` for `1 / NUM_INPUTS` with enough bits. Very
-  large bit widths and lengths exceed the 31 bits of `M_Q` and are rejected by
+  rounded up `M_Q / 2^M_Q_SHIFT` for `1 / KERNEL_SIZE` with enough bits. Very
+  large bit widths and windows exceed the 31 bits of `M_Q` and are rejected by
   the generator.
 
 The data ordering is `(channels, seq_len)`, as in MaxPooling1d and
@@ -71,12 +78,15 @@ The data ordering is `(channels, seq_len)`, as in MaxPooling1d and
 
 | Layer          | Arguments                                                    | Input shape                          | Output shape                 |
 |----------------|--------------------------------------------------------------|--------------------------------------|------------------------------|
-| `MaxPooling1d` | `total_bits`, `in_features`, `kernel_size`, `num_channels=1` | `(batch, num_channels, in_features)` | `(batch, num_channels, out)` |
-| `AvgPooling1d` | `total_bits`, `frac_bits`, `in_features`, `num_channels=1`   | `(batch, num_channels, in_features)` | `(batch, num_channels, 1)`   |
-| `Flatten1d`    | `total_bits`, `in_features`, `num_channels=1`                | `(batch, num_channels, in_features)` | `(batch, num_channels * in_features)` |
-| `ArgMax`       | `total_bits`, `in_features`                                  | `(..., in_features)`                 | `(...)` (index)              |
+| `MaxPooling1d` | `total_bits`, `kernel_size`, `stride=None`, `padding=0`, `dilation=1`, `ceil_mode=False` | `(batch, num_channels, in_features)` | `(batch, num_channels, out)` |
+| `AvgPooling1d` | `total_bits`, `frac_bits`, `kernel_size=None`, `stride=None` | `(batch, num_channels, in_features)` | `(batch, num_channels, out)` |
+| `Flatten1d`    | `total_bits`                                                 | `(batch, num_channels, in_features)` | `(batch, num_channels * in_features)` |
+| `ArgMax`       | `total_bits`                                                 | `(..., in_features)`                 | `(...)` (index)              |
 
-`out` is `in_features // kernel_size`. `ArgMax` is not differentiable and is
+`out` is `(in_features + 2 * padding - dilation * (kernel_size - 1) - 1) // stride + 1`
+for `MaxPooling1d` (the hardware needs no padding, no dilation and no `ceil_mode`) and
+`(in_features - kernel_size) // stride + 1` for `AvgPooling1d`. For `AvgPooling1d` the default `kernel_size=None`
+is the whole sequence, so `out` is 1. `ArgMax` is not differentiable and is
 only meant for inference.
 
 `ArgMax` is only meant as output stage after a `Linear`, not for the output of a
@@ -85,9 +95,14 @@ values and returns one index, not one per channel. `Sequential` does not check
 this.
 
 ```python
-layer = AvgPooling1d(total_bits=8, frac_bits=4, in_features=5, num_channels=3)
+layer = AvgPooling1d(total_bits=8, frac_bits=4)
+layer(torch.zeros(1, 3, 5))
 layer.create_design("avg").save_to(destination, take_vhdl=False)
 ```
+
+The sequence length and the number of channels are not arguments, the layer
+takes them from the inputs of its last forward pass. `create_design` therefore
+needs one forward pass before (for a `Sequential` one pass of the whole model).
 
 These designs only exist in Verilog, so `take_vhdl=False` is required and the
 destination has to be a `pathlib.Path`. The layers can be used in

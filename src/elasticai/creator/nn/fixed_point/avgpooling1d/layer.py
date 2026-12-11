@@ -11,33 +11,43 @@ class AvgPooling1d(DesignCreatorModule, AvgPool1dBase):
         self,
         total_bits: int,
         frac_bits: int,
-        in_features: int,
-        num_channels: int = 1,
+        kernel_size: int | None = None,
+        stride: int | None = None,
     ) -> None:
-        """Global average pooling over the sequence
+        """Average pooling over the sequence without padding
 
         The average is rounded down (floor) to the fixed-point format, which is
-        also the format of the inputs.
+        also the format of the inputs. Values which do not fill a window are
+        ignored. The sequence length and the number of channels are taken from the
+        first forward pass.
 
         :param total_bits:      Total number of bits
         :param frac_bits:       Number of fraction bits
-        :param in_features:     Sequence length of the inputs
-        :param num_channels:    Number of channels
+        :param kernel_size:     Size of the windows, default: the whole sequence
+                                (global average)
+        :param stride:          Step between two windows, default: kernel_size
+                                (non-overlapping windows)
         """
         config = FxpArithmetic(
             FxpParams(total_bits=total_bits, frac_bits=frac_bits, signed=True)
         )
         super().__init__(
-            operations=MathOperations(config=config),
-            in_features=in_features,
-            num_channels=num_channels,
+            mathops=MathOperations(config=config),
+            kernel_size=kernel_size,
+            stride=stride,
         )
         self._config = config
 
     def create_design(self, name: str) -> AvgPooling1dDesign:
+        if self.in_features is None or self.num_channels is None:
+            raise RuntimeError(
+                "The size of the inputs is unknown, run one forward pass first"
+            )
         return AvgPooling1dDesign(
             name=name,
             total_bits=self._config.total_bits,
             in_features=self.in_features,
             num_channels=self.num_channels,
+            kernel_size=self.window,
+            stride=self.step,
         )

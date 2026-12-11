@@ -8,24 +8,32 @@ from elasticai.creator_plugins.pooling.utils import load_and_plugin
 
 class AvgPooling1d(Design):
     def __init__(
-        self, name: str, total_bits: int, in_features: int, num_channels: int
+        self,
+        name: str,
+        total_bits: int,
+        in_features: int,
+        num_channels: int,
+        kernel_size: int | None = None,
+        stride: int | None = None,
     ) -> None:
         super().__init__(name)
         self._total_bits = total_bits
         self._in_features = in_features
         self._num_channels = num_channels
+        self._kernel_size = in_features if kernel_size is None else kernel_size
+        self._stride = self._kernel_size if stride is None else stride
 
     def get_scaling(self) -> dict[str, int]:
         """Parameters for which the hardware computes the exact floor of the average.
 
-        For a sequence length of 2^k a shift by k is exact. For other lengths
+        For a window size of 2^k a shift by k is exact. For other sizes
         the zero points move all values into the non-negative range, where the
         rounded up factor M_Q = ceil(2^shift / in_features) gives exact results
         for all sums up to the largest one, if the rounding error
-        e = M_Q * in_features - 2^shift fulfills e * largest_sum < 2^shift.
+        e = M_Q * kernel_size - 2^shift fulfills e * largest_sum < 2^shift.
         The smallest such shift is taken, as it also gives the smallest M_Q.
         """
-        length = self._in_features
+        length = self._kernel_size
         if length & (length - 1) == 0:
             return {"Z_X": 0, "Z_Y": 0, "M_Q": 1, "M_Q_SHIFT": length.bit_length() - 1}
         minimum = -(2 ** (self._total_bits - 1))
@@ -49,7 +57,9 @@ class AvgPooling1d(Design):
 
     @property
     def out_feature_num(self) -> int:
-        return self._num_channels
+        return self._num_channels * (
+            (self._in_features - self._kernel_size) // self._stride + 1
+        )
 
     @property
     def port(self) -> Port:
@@ -68,6 +78,8 @@ class AvgPooling1d(Design):
                 "BITWIDTH_OUT": self._total_bits,
                 "NUM_INPUTS": self._in_features,
                 "NUM_CHANNELS": self._num_channels,
+                "KERNEL_SIZE": self._kernel_size,
+                "STRIDE": self._stride,
             }
             | self.get_scaling(),
             packages=["pooling"],
