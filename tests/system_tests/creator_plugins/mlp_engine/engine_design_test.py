@@ -92,7 +92,6 @@ def test_network_which_is_not_a_chain_of_linear_layers_is_rejected() -> None:
         Conv1d(
             in_channels=1,
             out_channels=2,
-            signal_length=6,
             kernel_size=3,
             total_bits=8,
             frac_bits=5,

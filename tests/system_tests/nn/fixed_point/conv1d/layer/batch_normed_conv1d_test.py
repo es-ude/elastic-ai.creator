@@ -11,7 +11,6 @@ def conv1d(signal_length: int, bias: bool, affine: bool) -> BatchNormedConv1d:
         total_bits=4,
         frac_bits=1,
         kernel_size=2,
-        signal_length=signal_length,
         bias=bias,
         in_channels=1,
         out_channels=2,
@@ -44,7 +43,6 @@ def test_export_rejects_padding() -> None:
         frac_bits=4,
         in_channels=1,
         out_channels=2,
-        signal_length=6,
         kernel_size=3,
         padding=1,
     )

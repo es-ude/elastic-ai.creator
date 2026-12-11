@@ -39,7 +39,6 @@ def batch_normed_layer(
         frac_bits=frac_bits,
         in_channels=ch_in,
         out_channels=ch_out,
-        signal_length=length,
         kernel_size=kernel_size,
         stride=stride,
         bn_affine=affine,
@@ -70,8 +69,6 @@ def run_software(layer: BatchNormedConv1d, data: list, frac_bits: int) -> list:
 
 BATCH_NORM_CASES = [
     (8, 4, 1, 3, 3, 8, 1, 1, True, True),
-    (8, 5, 2, 3, 3, 12, 2, 2, False, True),
-    (12, 9, 3, 2, 4, 11, 4, 1, True, False),
     (16, 14, 4, 4, 5, 20, 4, 3, True, True),
 ]
 

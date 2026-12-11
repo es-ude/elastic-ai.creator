@@ -20,25 +20,24 @@ class BatchNormedConv1d(DesignCreatorModule):
         frac_bits: int,
         in_channels: int,
         out_channels: int,
-        signal_length: int,
         kernel_size: int | tuple[int],
-        bn_eps: float = 1e-5,
-        bn_momentum: float = 0.1,
-        bn_affine: bool = True,
         stride: int | tuple[int] = 1,
         padding: int | tuple[int] = 0,
         bias: bool = True,
         device: Any = None,
+        bn_eps: float = 1e-5,
+        bn_momentum: float = 0.1,
+        bn_affine: bool = True,
     ) -> None:
         super().__init__()
         self._params = FxpParams(
             total_bits=total_bits, frac_bits=frac_bits, signed=True
         )
         self._config = FxpArithmetic(self._params)
-        self._operations = MathOperations(config=self._config)
-        self._signal_length = signal_length
+        self._mathops = MathOperations(config=self._config)
+        self._signal_length: int | None = None
         self._conv1d = Conv1dBase(
-            operations=self._operations,
+            mathops=self._mathops,
             in_channels=in_channels,
             out_channels=out_channels,
             kernel_size=kernel_size,
@@ -73,11 +72,12 @@ class BatchNormedConv1d(DesignCreatorModule):
         return self._batch_norm.bias
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        self._signal_length = x.shape[-1]
         has_batches = x.dim() == 3
         if not has_batches:
             x = x.view(1, *x.shape)
         if self.training:
-            y = self._operations.quantize(self._batch_norm(self._conv1d(x)))
+            y = self._mathops.quantize(self._batch_norm(self._conv1d(x)))
         else:
             y = self._forward_as_hardware(x)
         if not has_batches:
@@ -94,7 +94,7 @@ class BatchNormedConv1d(DesignCreatorModule):
             stride=self._conv1d.stride,
             padding=self._conv1d.padding,
         )
-        return self._operations.quantize(y).to(device=x.device, dtype=x.dtype)
+        return self._mathops.quantize(y).to(device=x.device, dtype=x.dtype)
 
     def _get_folded_params(self) -> tuple[torch.Tensor, torch.Tensor]:
         bn_mean = cast(torch.Tensor, self._batch_norm.running_mean)
@@ -114,7 +114,7 @@ class BatchNormedConv1d(DesignCreatorModule):
         if self._batch_norm.affine:
             weights = self._batch_norm.weight[:, None, None] * weights
             bias = self._batch_norm.weight * bias + self._batch_norm.bias
-        return self._operations.quantize(weights), self._operations.quantize(bias)
+        return self._mathops.quantize(weights), self._mathops.quantize(bias)
 
     def get_params(self) -> tuple[list[list[list[float]]], list[float]]:
         weights, bias = self._get_folded_params()
@@ -136,6 +136,10 @@ class BatchNormedConv1d(DesignCreatorModule):
         if self._conv1d.padding not in ((0,), "valid"):
             raise NotImplementedError(
                 f"The hardware does not support padding, got {self._conv1d.padding}"
+            )
+        if self._signal_length is None:
+            raise RuntimeError(
+                "The length of the input signal is unknown, run one forward pass first"
             )
         weights, bias = self.get_params_quant()
 

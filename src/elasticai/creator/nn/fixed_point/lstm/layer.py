@@ -86,7 +86,7 @@ class FixedPointLSTMWithHardActivations(DesignCreatorModule, LSTM):
                     return wrapped_constructor
 
                 return LSTMCell(
-                    operations=MathOperations(config=config),
+                    mathops=MathOperations(config=config),
                     sigmoid_factory=activation(HardSigmoid),
                     tanh_factory=activation(HardTanh),
                     input_size=input_size,

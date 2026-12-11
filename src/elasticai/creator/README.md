@@ -14,8 +14,8 @@ This page gives an overview of the number formats and layers of
 | Binary                              | `nn.binary`      | Values are -1 or +1 (sign, 0 gives +1). The gradient passes for inputs in [-1, 1].                                                                                                                                                                      | math operations only | none                 |
 
 `nn.binary` has no layers of its own. Its `MathOperations` can be passed to the
-layers in [`base_modules`](base_modules) which accept an `operations` or
-`math_operations` argument. The package is a deprecated candidate (removal up to
+layers in [`base_modules`](base_modules) which accept a `mathops`
+argument. The package is a deprecated candidate (removal up to
 discussion), as is `nn.fixed_point.mac`.
 
 ## Layers
@@ -56,7 +56,7 @@ How to read the tables:
 | MaxPool1d             | `MaxPooling1d`: Verilog   | `MaxPooling1d` (`maxpooling`): VHDL                 | –                                                   |
 | AvgPool1d (global)    | `AvgPooling1d`: Verilog   | `AVGPooling1d` (`avgpooling1d`): VHDL               | –                                                   |
 | AvgPool1d + Flatten   | –                         | `AVGPooling1dFlatten` (`avgpooling1dflatten`): VHDL | `AVGPooling1dFlatten` (`avgpooling1dflatten`): VHDL |
-| Flatten               | `Flatten1d`: Verilog      | –                                                   | –                                                   |
+| Flatten (1d / 2d)     | `Flatten1d`: Verilog, `Flatten2d`: software| –                                                   | –                                                   |
 | ArgMax (output stage) | `ArgMax`: Verilog         | –                                                   | –                                                   |
 | BatchNorm1d           | –                         | `BatchNorm1d` (`batchnorm1d`): VHDL                 | `BatchNorm1d` (`batchnorm1d`): VHDL                 |
 | LayerNorm1d           | –                         | `LayerNorm1d` (`layernorm1d`): software only        | –                                                   |
@@ -116,7 +116,7 @@ How to read the tables:
 | Layer      | FxP                                                                                             | Integer-only                      | Integer-only MPQ                  |
 |------------|-------------------------------------------------------------------------------------------------|-----------------------------------|-----------------------------------|
 | Sequential | `Sequential`, from `elasticai.creator.nn`: VHDL; Verilog without connections between the layers | `Sequential` (`sequential`): VHDL | `Sequential` (`sequential`): VHDL |
-| Identity   | `BufferedIdentity`, `BufferlessIdentity`, from `elasticai.creator.nn`: VHDL                     | –                                 | –                                 |
+| Identity   | `BufferedIdentity`, `BufferlessIdentity`, from `elasticai.creator.nn`: VHDL, Verilog (`identity`) | –                                 | –                                 |
 
 ### Using `Sequential` for hardware
 

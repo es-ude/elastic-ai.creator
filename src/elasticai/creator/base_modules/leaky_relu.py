@@ -10,11 +10,24 @@ class MathOperations(QuantizeTruncate, Protocol): ...
 
 
 class LeakyReLU(torch.nn.LeakyReLU):
-    def __init__(self, mathops: MathOperations, init: float = 1e-2) -> None:
-        super().__init__(negative_slope=float(mathops.config.round_to_rational(init)))  # type: ignore
+    def __init__(
+        self,
+        mathops: MathOperations,
+        negative_slope: float = 1e-2,
+        inplace: bool = False,
+    ) -> None:
+        """Leaky ReLU with a quantized output
+
+        :param inplace: Overwrite the inputs with the quantized outputs
+        """
+        slope = mathops.config.round_to_rational(negative_slope)  # type: ignore
+        super().__init__(negative_slope=float(slope), inplace=inplace)
         self._mathops = mathops
 
     def forward(self, input: Tensor) -> Tensor:
-        return self._mathops.quantize_truncate(
+        output = self._mathops.quantize_truncate(
             nn.functional.leaky_relu(input, self.negative_slope)
         )
+        if self.inplace:
+            return input.copy_(output)
+        return output

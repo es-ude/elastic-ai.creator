@@ -5,7 +5,7 @@ from .design import ArgMax as ArgMaxDesign
 
 
 class ArgMax(DesignCreatorModule, ArgMaxBase):
-    def __init__(self, total_bits: int, in_features: int) -> None:
+    def __init__(self, total_bits: int) -> None:
         """Index of the largest value, e.g. the predicted class
 
         If several values are equal to the maximum, the lowest index is
@@ -15,12 +15,15 @@ class ArgMax(DesignCreatorModule, ArgMaxBase):
         channel.
 
         :param total_bits:      Total number of bits of the inputs
-        :param in_features:     Number of input values
         """
-        super().__init__(in_features=in_features)
+        super().__init__()
         self._total_bits = total_bits
 
     def create_design(self, name: str) -> ArgMaxDesign:
+        if self.in_features is None:
+            raise RuntimeError(
+                "The size of the inputs is unknown, run one forward pass first"
+            )
         return ArgMaxDesign(
             name=name, total_bits=self._total_bits, in_features=self.in_features
         )

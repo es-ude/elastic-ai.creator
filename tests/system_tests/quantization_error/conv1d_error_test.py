@@ -88,7 +88,6 @@ def test_conv1d_error_against_torch(
         frac_bits=frac_bits,
         in_channels=IN_CHANNELS,
         out_channels=OUT_CHANNELS,
-        signal_length=SIGNAL_LENGTH,
         kernel_size=KERNEL_SIZE,
         bias=bias,
     ).double()
@@ -132,7 +131,6 @@ def test_batch_normed_conv1d_error_against_torch(
         frac_bits=frac_bits,
         in_channels=IN_CHANNELS,
         out_channels=OUT_CHANNELS,
-        signal_length=SIGNAL_LENGTH,
         kernel_size=KERNEL_SIZE,
         bias=bias,
     ).double()

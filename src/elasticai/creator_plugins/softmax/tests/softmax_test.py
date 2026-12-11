@@ -190,7 +190,7 @@ TEMPLATE_LUT_RECIP = [64, 61, 57, 54, 52, 49, 47, 45, 43, 41, 40, 38, 37, 36, 35
 def test_template(cocotb_test_fixture: CocotbTestFixture) -> None:
     """The template with the parameters and the tables which softmax.v contains."""
     bitwidth, num_inputs, num_rows, recip_addr, shift = 8, 3, 2, 4, 4
-    layer = Softmax(total_bits=8, frac_bits=2, in_features=3, exp_frac_bits=4)
+    layer = Softmax(total_bits=8, frac_bits=2, exp_frac_bits=4)
     assert TEMPLATE_LUT_EXP == layer.lut_exp
     assert TEMPLATE_LUT_RECIP == layer.lut_recip
     rng = np.random.default_rng(0)
@@ -384,7 +384,6 @@ def test_codesign(
     layer = Softmax(
         total_bits=total_bits,
         frac_bits=frac_bits,
-        in_features=in_features,
         num_rows=num_rows,
         exp_frac_bits=exp_frac_bits,
     )

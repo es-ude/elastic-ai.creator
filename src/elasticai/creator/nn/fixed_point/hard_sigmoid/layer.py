@@ -22,17 +22,17 @@ class ParamsHardSigmoid:
 
 
 class HardSigmoid(DesignCreatorModule, HardSigmoidBase):
-    def __init__(self, total_bits: int, frac_bits: int, slope: float = 0.25) -> None:
+    def __init__(self, total_bits: int, frac_bits: int, inplace: bool = False) -> None:
         """Quantized Activation Function for Sigmoid
         :param total_bits:          Total number of bits
         :param frac_bits:           Fraction of bits
-        :param slope:               Slope
+        :param inplace:             Overwrite the inputs instead of creating a new tensor
         """
         self._params = FxpParams(
             total_bits=total_bits, frac_bits=frac_bits, signed=True
         )
         self._config = FxpArithmetic(self._params)
-        super().__init__(mathops=MathOperations(self._config), slope=slope)
+        super().__init__(mathops=MathOperations(config=self._config), inplace=inplace)
 
     def get_ranges(self) -> ParamsHardSigmoid:
         xmin, xmax = (-0.5 / self._slope, +0.5 / self._slope)

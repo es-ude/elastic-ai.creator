@@ -16,7 +16,9 @@ class SimpleLeakyReLU(torch.nn.Module):
                 total_bits=total_width,
                 frac_bits=frac_width,
             ),
-            nn_fxp.LeakyReLU(total_bits=total_width, frac_bits=frac_width, init=init),
+            nn_fxp.LeakyReLU(
+                total_bits=total_width, frac_bits=frac_width, negative_slope=init
+            ),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:

@@ -28,7 +28,6 @@ def test_verify_hw_sw_equivalence_3_inputs(
         frac_bits=1,
         in_channels=1,
         out_channels=1,
-        signal_length=3,
         kernel_size=2,
         bias=True,
     )
@@ -68,7 +67,6 @@ def test_verify_hw_sw_equivalence_4_inputs(
         frac_bits=2,
         in_channels=2,
         out_channels=2,
-        signal_length=4,
         kernel_size=2,
         bias=True,
     )

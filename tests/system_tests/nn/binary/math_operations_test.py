@@ -88,7 +88,7 @@ class TestBinaryOperationsWithLinearLayer:
         weight = [[0.1, -0.8], [-1.2, 4.0]]
         expected = [-1.0, 1.0]
         linear = Linear(
-            operations=MathOperations(),
+            mathops=MathOperations(),
             in_features=len(x),
             out_features=len(weight),
             bias=False,

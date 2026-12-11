@@ -1,4 +1,5 @@
 import pytest
+import torch
 
 from elasticai.creator.file_generation.in_memory_path import InMemoryFile, InMemoryPath
 from elasticai.creator.nn.fixed_point.conv1d import Conv1d
@@ -8,16 +9,15 @@ from elasticai.creator.vhdl.design.design import Design
 
 @pytest.fixture
 def seq_conv1d_design() -> Design:
-    return Sequential(
-        Conv1d(
-            total_bits=16,
-            frac_bits=8,
-            in_channels=1,
-            out_channels=2,
-            kernel_size=3,
-            signal_length=4,
-        )
-    ).create_design("network")
+    conv = Conv1d(
+        total_bits=16,
+        frac_bits=8,
+        in_channels=1,
+        out_channels=2,
+        kernel_size=3,
+    )
+    conv(torch.zeros(1, 1, 4))
+    return Sequential(conv).create_design("network")
 
 
 def save_design(design: Design) -> dict[str, str]:

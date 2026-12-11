@@ -15,20 +15,18 @@ def conv1d() -> Conv1d:
         out_channels=4,
         kernel_size=2,
         bias=False,
-        signal_length=5,
     )
 
 
 @pytest.fixture
 def build_5_total_1_frac_conv1d():
-    def build(in_channels, out_channels, kernel_size, signal_length):
+    def build(in_channels, out_channels, kernel_size):
         return Conv1d(
             total_bits=5,
             frac_bits=1,
             in_channels=in_channels,
             out_channels=out_channels,
             kernel_size=kernel_size,
-            signal_length=signal_length,
         )
 
     return build
@@ -63,7 +61,6 @@ def conv_with_4_total_1_frac_and_kernel_size_2() -> Conv1d:
         total_bits=4,
         frac_bits=1,
         kernel_size=2,
-        signal_length=2,
         bias=False,
         in_channels=1,
         out_channels=1,
@@ -98,7 +95,6 @@ def test_that_batch_dimension_is_kept(
         in_channels=in_channels,
         out_channels=out_channels,
         kernel_size=kernel_size,
-        signal_length=signal_length,
     )
     prediction = conv1d(input_data)
     expected_size = (batch_size, out_channels, signal_length - kernel_size + 1)
@@ -132,7 +128,6 @@ def test_ones_weight_kernel_convolution(
         in_channels=1,
         out_channels=1,
         bias=False,
-        signal_length=signal_length,
         kernel_size=2,
     )
     conv.weight.data = torch.ones_like(conv.weight)
@@ -188,7 +183,6 @@ def test_ensure_bias_is_0_5(to_1d_input_tensor) -> None:
         total_bits=4,
         frac_bits=1,
         kernel_size=2,
-        signal_length=2,
         bias=True,
         in_channels=1,
         out_channels=1,
@@ -199,3 +193,21 @@ def test_ensure_bias_is_0_5(to_1d_input_tensor) -> None:
     predictions = conv(inputs).tolist()
     expected = to_1d_input_tensor(0.5).tolist()
     assert expected == predictions
+
+
+@pytest.mark.parametrize(
+    "arguments", [dict(padding=1), dict(dilation=2), dict(groups=2)]
+)
+def test_hardware_rejects_padding_dilation_and_groups(arguments: dict) -> None:
+    layer = Conv1d(
+        total_bits=8,
+        frac_bits=4,
+        in_channels=2,
+        out_channels=2,
+        kernel_size=2,
+        **arguments,
+    )
+    layer(torch.zeros(1, 2, 6))
+
+    with pytest.raises(NotImplementedError):
+        layer.create_design("conv")

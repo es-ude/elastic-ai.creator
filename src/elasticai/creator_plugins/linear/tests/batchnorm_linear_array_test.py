@@ -147,7 +147,7 @@ def test_codesign(
         expected_out = dut(data_in_fxp) / fxp.minimum_step_as_rational
 
     build_dir = cocotb_test_fixture.get_artifact_dir() / "verilog"
-    dut.create_design(name="1").save_to(build_dir, take_vhdl=False, num_mult=num_mult)  # type: ignore
+    dut.create_design(name="1").save_to(build_dir, take_vhdl=False, num_mult=num_mult)
     files_available = [file.name for file in build_dir.glob("*.v")]
     files_available.sort()
     assert files_available == [

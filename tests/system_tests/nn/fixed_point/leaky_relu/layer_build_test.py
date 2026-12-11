@@ -68,7 +68,7 @@ end architecture rtl;
     actfunc = nn_creator.LeakyReLU(
         total_bits=8,
         frac_bits=5,
-        init=2**-5,
+        negative_slope=2**-5,
     )
     build_path = InMemoryPath("build", parent=None)
     design = actfunc.create_design("lrelu")
