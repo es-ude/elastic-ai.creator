@@ -20,7 +20,8 @@ class AvgPool1d(torch.nn.Module):
 
         The average is passed to quantize_truncate of the math operations. It is
         computed in float64, which keeps a floor exact for long sequences and
-        wide formats. Values which do not fill a window are ignored. There is no
+        wide formats (float32 on an MPS device, which has no float64). Values
+        which do not fill a window are ignored. There is no
         padding. The number of channels and the length of the sequence are taken
         from the last forward pass.
 
@@ -60,5 +61,6 @@ class AvgPool1d(torch.nn.Module):
         self.window = window
         self.step = step
         windows = x.unfold(-1, window, step)
-        average = windows.double().sum(dim=-1) / window
+        dtype = torch.float32 if x.device.type == "mps" else torch.float64
+        average = windows.to(dtype).sum(dim=-1) / window
         return self._mathops.quantize_truncate(average).to(x.dtype)
