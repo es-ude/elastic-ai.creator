@@ -20,21 +20,21 @@ class BatchNormedLinear(DesignCreatorModule, torch.nn.Module):
         in_features: int,
         out_features: int,
         bias: bool = True,
+        device: Any = None,
         bn_eps: float = 1e-5,
         bn_momentum: float = 0.1,
         bn_affine: bool = True,
-        device: Any = None,
     ) -> None:
         super().__init__()
         self._params = FxpParams(
             total_bits=total_bits, frac_bits=frac_bits, signed=True
         )
         self._config = FxpArithmetic(self._params)
-        self._operations = MathOperations(config=self._config)
+        self._mathops = MathOperations(config=self._config)
         self._linear = LinearBase(
             in_features=in_features,
             out_features=out_features,
-            operations=self._operations,
+            mathops=self._mathops,
             bias=bias,
             device=device,
         )
@@ -70,7 +70,7 @@ class BatchNormedLinear(DesignCreatorModule, torch.nn.Module):
 
         x = x.view(*input_shape)
         if self.training:
-            y = self._operations.quantize(self._batch_norm(self._linear(x)))
+            y = self._mathops.quantize(self._batch_norm(self._linear(x)))
         else:
             y = self._forward_as_hardware(x)
         return y.view(*output_shape)
@@ -80,7 +80,7 @@ class BatchNormedLinear(DesignCreatorModule, torch.nn.Module):
         device = torch.device("cpu") if x.device.type == "mps" else x.device
         y = torch.matmul(x.to(device).double(), weights.to(device).double().t())
         y = y + bias.to(device).double()
-        return self._operations.quantize(y).to(device=x.device, dtype=x.dtype)
+        return self._mathops.quantize(y).to(device=x.device, dtype=x.dtype)
 
     def _get_folded_params(self) -> tuple[torch.Tensor, torch.Tensor]:
         bn_mean = cast(torch.Tensor, self._batch_norm.running_mean)
@@ -100,7 +100,7 @@ class BatchNormedLinear(DesignCreatorModule, torch.nn.Module):
         if self._batch_norm.affine:
             weights = (self._batch_norm.weight * weights.t()).t()
             bias = self._batch_norm.weight * bias + self._batch_norm.bias
-        return self._operations.quantize(weights), self._operations.quantize(bias)
+        return self._mathops.quantize(weights), self._mathops.quantize(bias)
 
     def get_params(self) -> tuple[list[list[float]], list[float]]:
         weights, bias = self._get_folded_params()
@@ -117,8 +117,8 @@ class BatchNormedLinear(DesignCreatorModule, torch.nn.Module):
         return LinearDesign(
             in_feature_num=self._linear.in_features,
             out_feature_num=self._linear.out_features,
-            total_bits=self._operations.config.total_bits,
-            frac_bits=self._operations.config.frac_bits,
+            total_bits=self._mathops.config.total_bits,
+            frac_bits=self._mathops.config.frac_bits,
             weights=weights,
             bias=bias,
             name=name,

@@ -16,7 +16,7 @@ class MathOperations(QuantizeTruncate, TwosScale, ParamExponent, Protocol): ...
 class PReLU2(torch.nn.PReLU):
     def __init__(
         self,
-        math_operations: MathOperations,
+        mathops: MathOperations,
         num_parameters: int = 1,
         init: float = 0.25,
         device=None,
@@ -25,7 +25,7 @@ class PReLU2(torch.nn.PReLU):
         super().__init__(
             num_parameters=num_parameters, init=init, device=device, dtype=dtype
         )
-        self._mathops = math_operations
+        self._mathops = mathops
 
     def _get_weight_exponent(self) -> Tensor:
         return self._mathops.get_exponent(self.weight)

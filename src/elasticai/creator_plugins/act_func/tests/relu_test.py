@@ -70,7 +70,7 @@ def test_codesign(cocotb_test_fixture: CocotbTestFixture, bitwidth: int):
     build_dir = cocotb_test_fixture.get_artifact_dir() / "verilog"
 
     dut = ReLU(total_bits=bitwidth)
-    dut.create_design(name="1").save_to(build_dir, take_vhdl=False)  # type: ignore
+    dut.create_design(name="1").save_to(build_dir, take_vhdl=False)
 
     files_available = [file.name for file in build_dir.glob("*.v")]
     files_available.sort()

@@ -31,7 +31,6 @@ class Softmax(DesignCreatorModule):
         self,
         total_bits: int,
         frac_bits: int,
-        in_features: int,
         num_rows: int = 1,
         exp_frac_bits: int | None = None,
         recip_addr_bits: int | None = None,
@@ -49,7 +48,8 @@ class Softmax(DesignCreatorModule):
 
         :param total_bits:      Total number of bits of inputs and outputs
         :param frac_bits:       Number of fraction bits of inputs and outputs
-        :param in_features:     Number of values in one row
+                                (the number of values in one row is taken from the
+                                first forward pass)
         :param num_rows:        Number of rows the hardware processes in one run,
                                 taken from DATA_IN in the order of torch.flatten
         :param exp_frac_bits:   Fraction bits of the exp table, default
@@ -72,7 +72,7 @@ class Softmax(DesignCreatorModule):
         recip_frac_bits = frac_bits + 4
         if recip_frac_bits >= MAX_BITS:
             raise ValueError(f"frac_bits has to be at most {MAX_BITS - 5}")
-        self.in_features = in_features
+        self.in_features: int | None = None
         self.num_rows = num_rows
         self.bits_exp = exp_frac_bits + 1
         self.bits_recip = recip_frac_bits + 1
@@ -86,11 +86,9 @@ class Softmax(DesignCreatorModule):
         :param x: Fixed-point inputs of the shape (..., in_features)
         :return:  Fixed-point outputs of the same shape
         """
-        if x.dim() == 0 or x.shape[-1] != self.in_features:
-            raise ValueError(
-                f"Expected {self.in_features} values in the last dimension, "
-                f"got {tuple(x.shape)}"
-            )
+        if x.dim() == 0:
+            raise ValueError("Expected inputs with at least one dimension")
+        self.in_features = x.shape[-1]
         step = self._config.config.minimum_step_as_rational
         q = torch.clamp(
             torch.round(x.detach().double() / step),
@@ -112,6 +110,10 @@ class Softmax(DesignCreatorModule):
         return (y.double() * step).to(x.dtype)
 
     def create_design(self, name: str) -> SoftmaxDesign:
+        if self.in_features is None:
+            raise RuntimeError(
+                "The size of the inputs is unknown, run one forward pass first"
+            )
         return SoftmaxDesign(
             name=name,
             total_bits=self._config.total_bits,

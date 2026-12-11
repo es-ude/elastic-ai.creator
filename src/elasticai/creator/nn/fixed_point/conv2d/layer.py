@@ -15,10 +15,13 @@ class Conv2d(DesignCreatorModule, Conv2dBase):
         in_channels: int,
         out_channels: int,
         kernel_size: int | tuple[int, int],
-        bias: bool = True,
-        device: Any = None,
         stride: int | tuple[int, int] = 1,
         padding: int | tuple[int, int] | str = 0,
+        dilation: int | tuple[int, int] = 1,
+        groups: int = 1,
+        bias: bool = True,
+        device: Any = None,
+        dtype: Any = None,
     ) -> None:
         """2d convolution with fixed-point weights, bias and outputs
 
@@ -29,23 +32,29 @@ class Conv2d(DesignCreatorModule, Conv2dBase):
         :param in_channels:     Number of input channels
         :param out_channels:    Number of output channels
         :param kernel_size:     Size of the kernel, (height, width) or one value
-        :param bias:            Whether a bias is added
-        :param device:          Device of the parameters
         :param stride:          Stride, (height, width) or one value
         :param padding:         Zero padding of the inputs
+        :param dilation:        Spacing of the kernel values
+        :param groups:          Number of blocked connections
+        :param bias:            Whether a bias is added
+        :param device:          Device of the parameters
+        :param dtype:           Data type of the parameters
         """
         config = FxpArithmetic(
             FxpParams(total_bits=total_bits, frac_bits=frac_bits, signed=True)
         )
         super().__init__(
-            operations=MathOperations(config=config),
+            mathops=MathOperations(config=config),
             in_channels=in_channels,
             out_channels=out_channels,
             kernel_size=kernel_size,
             stride=stride,
             padding=padding,
+            dilation=dilation,
+            groups=groups,
             bias=bias,
             device=device,
+            dtype=dtype,
         )
 
     def create_design(self, name: str) -> Design:

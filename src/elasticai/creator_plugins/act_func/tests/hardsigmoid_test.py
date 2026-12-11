@@ -100,7 +100,7 @@ def test_codesign(
     HardSigmoid(
         total_bits=total_bits,
         frac_bits=frac_bits,
-    ).create_design("1").save_to(destination=build_dir, take_vhdl=False)  # type: ignore
+    ).create_design("1").save_to(destination=build_dir, take_vhdl=False)
 
     files_available = [file.name for file in build_dir.glob("*.v")]
     files_available.sort()

@@ -2,6 +2,7 @@ import re
 from pathlib import Path
 
 import pytest
+import torch
 
 from elasticai.creator.file_generation.on_disk_path import OnDiskPath
 from elasticai.creator.file_generation.savable import Path as SavablePath
@@ -56,14 +57,15 @@ def create_linear(in_features: int, out_features: int) -> Linear:
 
 
 def create_conv1d(in_channels: int, out_channels: int, signal_length: int) -> Conv1d:
-    return Conv1d(
+    layer = Conv1d(
         in_channels=in_channels,
         out_channels=out_channels,
-        signal_length=signal_length,
         kernel_size=3,
         total_bits=8,
         frac_bits=4,
     )
+    layer(torch.zeros(1, in_channels, signal_length))
+    return layer
 
 
 def port_declarations(verilog_code: str) -> list[tuple[str, ...]]:
@@ -211,16 +213,18 @@ class TestSequentialVerilogExport:
     def test_sizes_are_taken_from_pooling_layers(self, tmp_path: Path) -> None:
         model = Sequential(
             create_conv1d(2, 3, 8),
-            MaxPooling1d(total_bits=8, in_features=6, kernel_size=2, num_channels=3),
-            Flatten1d(total_bits=8, in_features=3, num_channels=3),
+            MaxPooling1d(total_bits=8, kernel_size=2),
+            Flatten1d(total_bits=8),
         )
+        model(torch.zeros(1, 2, 8))
         model.create_design("net").save_to(tmp_path, take_vhdl=False)
         top = (tmp_path / "net.v").read_text()
         assert "parameter integer SIZE_INPUT = 16," in top
         assert "parameter integer SIZE_OUTPUT = 9\n" in top
 
     def test_output_has_the_bitwidth_of_the_argmax_index(self, tmp_path: Path) -> None:
-        model = Sequential(create_linear(6, 4), ArgMax(total_bits=8, in_features=4))
+        model = Sequential(create_linear(6, 4), ArgMax(total_bits=8))
+        model(torch.zeros(1, 6))
         model.create_design("net").save_to(tmp_path, take_vhdl=False)
         top = (tmp_path / "net.v").read_text()
         assert "parameter integer BITWIDTH_IN = 8," in top

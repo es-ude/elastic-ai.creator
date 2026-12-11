@@ -23,7 +23,7 @@ class LeakyReLU2(DesignCreatorModule, LeakyReLU2Base):
         )
         self._config = FxpArithmetic(self._params)
         super().__init__(
-            math_operations=MathOperations(self._config),
+            mathops=MathOperations(config=self._config),
             init=init,
         )
         self._total_bits = total_bits

@@ -28,7 +28,7 @@ class PReLU2(DesignCreatorModule, PReLU2Base):
         )
         self._config = FxpArithmetic(self._params)
         super().__init__(
-            math_operations=MathOperations(self._config),
+            mathops=MathOperations(config=self._config),
             num_parameters=num_parameters,
             init=init,
             device=device,

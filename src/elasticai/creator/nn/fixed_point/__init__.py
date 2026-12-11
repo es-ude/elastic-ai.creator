@@ -5,6 +5,7 @@ from .conv1d import BatchNormedConv1d as BatchNormedConv1d
 from .conv1d import Conv1d as Conv1d
 from .conv2d import Conv2d as Conv2d
 from .flatten1d import Flatten1d as Flatten1d
+from .flatten2d import Flatten2d as Flatten2d
 from .hard_sigmoid import HardSigmoid as HardSigmoid
 from .hard_tanh import HardTanh as HardTanh
 from .leaky_relu import LeakyReLU as LeakyReLU

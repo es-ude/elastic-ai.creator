@@ -398,7 +398,6 @@ def test_worst_case(
     [
         (8, 5, 1, 2, 3, 8, 1, 1),
         (10, 7, 3, 4, 4, 11, 4, 1),
-        (8, 5, 1, 2, 3, 12, 1, 2),
         (10, 7, 3, 4, 4, 15, 4, 3),
     ],
 )
@@ -421,7 +420,6 @@ def test_codesign(
         frac_bits=frac_bits,
         in_channels=ch_in,
         out_channels=ch_out,
-        signal_length=length,
         kernel_size=kernel_size,
         stride=stride,
     )

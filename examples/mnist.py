@@ -22,7 +22,9 @@ FILES = {
 }
 
 
-def load_data(path2folder: Path, batch_size: int, do_minmax_norm: bool=True) -> tuple[torch.utils.data.DataLoader, torch.utils.data.DataLoader]:
+def load_data(
+    path2folder: Path, batch_size: int, do_minmax_norm: bool = True
+) -> tuple[torch.utils.data.DataLoader, torch.utils.data.DataLoader]:
     path2folder.mkdir(parents=True, exist_ok=True)
     for name, filename in FILES.items():
         path = path2folder / filename
@@ -39,7 +41,7 @@ def load_data(path2folder: Path, batch_size: int, do_minmax_norm: bool=True) -> 
             data = np.frombuffer(f.read(), dtype=np.uint8, offset=8)
         return data
 
-    scale = 1 / 255. if do_minmax_norm else 1.0
+    scale = 1 / 255.0 if do_minmax_norm else 1.0
 
     x_train = scale * load_images(path2folder / FILES["train_images"])
     y_train = load_labels(path2folder / FILES["train_labels"])
@@ -66,7 +68,12 @@ def patch_ap_types_for_macos(out_dir: Path) -> None:
             header.write_text("// stubbed out for the macOS C simulation build\n")
 
 
-def convert_with_hls4ml(model: nn.Sequential, run_synthesis: bool=False, output_dir: str = "mlp_prj", backend: str="Vivado"):
+def convert_with_hls4ml(
+    model: nn.Sequential,
+    run_synthesis: bool = False,
+    output_dir: str = "mlp_prj",
+    backend: str = "Vivado",
+):
     """You need Vivado/Vitis HLS on your client"""
     import hls4ml, sys
 
@@ -111,26 +118,22 @@ def convert_with_hls4ml(model: nn.Sequential, run_synthesis: bool=False, output_
 
 if __name__ == "__main__":
     path2save = find_project_root() / "examples" / "mnist_data"
-    train, valid = load_data(
-        path2folder=path2save,
-        batch_size=1024
-    )
+    train, valid = load_data(path2folder=path2save, batch_size=1024)
     EPOCHS = 10
     device = torch.device("mps" if torch.mps.is_available() else "cpu")
 
-    preprocess = nn.Sequential(
-        nn.MaxPool2d(kernel_size=2),
-        nn.Flatten()
-    )
+    preprocess = nn.Sequential(nn.MaxPool2d(kernel_size=2), nn.Flatten())
     model_full = nn.Sequential(
-        nn.Linear(14*14, 40),
+        nn.Linear(14 * 14, 40),
         nn.LeakyReLU(),
         nn.Linear(40, 10),
     )
     model_fxp = Sequential(
-        nn_creator.Linear(14*14, 40, total_bits=8, frac_bits=6),
+        nn_creator.Linear(
+            total_bits=8, frac_bits=6, in_features=14 * 14, out_features=40
+        ),
         nn_creator.LeakyReLU2(total_bits=8, frac_bits=6),
-        nn_creator.Linear(40, 10, total_bits=8, frac_bits=6),
+        nn_creator.Linear(total_bits=8, frac_bits=6, in_features=40, out_features=10),
     )
 
     preprocess.to(device)
@@ -167,7 +170,9 @@ if __name__ == "__main__":
 
         avg_loss_full = total_loss_full / len(train.dataset)
         avg_loss_fxp = total_loss_fxp / len(train.dataset)
-        print(f"Epoch {epoch + 1}/{EPOCHS} - loss_full: {avg_loss_full:.4f} - loss_fxp: {avg_loss_fxp:.4f}")
+        print(
+            f"Epoch {epoch + 1}/{EPOCHS} - loss_full: {avg_loss_full:.4f} - loss_fxp: {avg_loss_fxp:.4f}"
+        )
 
     model_full.eval()
     model_fxp.eval()
@@ -192,7 +197,7 @@ if __name__ == "__main__":
     model_hls = convert_with_hls4ml(
         model=model_full,
         run_synthesis=False,
-        output_dir=(path2save.parent / "hw_hls4ml").as_posix()
+        output_dir=(path2save.parent / "hw_hls4ml").as_posix(),
     )
 
     with torch.no_grad():
@@ -202,5 +207,6 @@ if __name__ == "__main__":
 
         preds = torch.asarray(model_hls.predict(frames))
         acc_hls = (preds.argmax(dim=1) == y_test_dev).float().mean().item()
-    print(f"\nTest-Accuracy: {acc_full:.4f} (full) - {acc_fxp:.4f} (fxp) - {acc_hls:.4f} (hls)")
-
+    print(
+        f"\nTest-Accuracy: {acc_full:.4f} (full) - {acc_fxp:.4f} (fxp) - {acc_hls:.4f} (hls)"
+    )

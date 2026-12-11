@@ -33,7 +33,7 @@ def test_compared_torch(total_bits: int, frac_bits: int, init: float) -> None:
     act1 = nn_creator.LeakyReLU(
         total_bits=total_bits,
         frac_bits=frac_bits,
-        init=init,
+        negative_slope=init,
     )
     out1 = act1(stimulus).detach().numpy()
     metric_mean_abs = float(sum(abs(out1 - out0))) / stimulus.shape[0]

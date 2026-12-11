@@ -38,7 +38,7 @@ class PrecomputedModule(DesignCreatorModule):
             total_bits=total_bits, frac_bits=frac_bits, signed=True
         )
         self._config = FxpArithmetic(self._params)
-        self._operations = MathOperations(self._config)
+        self._mathops = MathOperations(config=self._config)
         self._use_lut_design = use_lut_design
         self._build_lut(in_range=sampling_intervall, lut_size=num_steps)
 
@@ -77,7 +77,7 @@ class PrecomputedModule(DesignCreatorModule):
             )
         else:
             self._lut_input = torch.nn.Buffer(
-                self._operations.round(
+                self._mathops.round(
                     torch.linspace(start=range_neg, end=range_pos, steps=lut_num_steps)
                 ),
                 persistent=False,
@@ -128,7 +128,7 @@ class PrecomputedModule(DesignCreatorModule):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         y = self._stepped_inputs(x - self._xoffset)
         y = self._base_module(y - self._yoffset)
-        return self._operations._round(y)
+        return self._mathops._round(y)
 
     def create_design(
         self, name: str

@@ -26,12 +26,12 @@ def linear_base_with_fixed_params(
     in_features: int,
     out_features: int,
     bias: bool,
-    operations: MathOperations = PlainOperations(),
+    mathops: MathOperations = PlainOperations(),
 ) -> Linear:
     linear = Linear(
         in_features=in_features,
         out_features=out_features,
-        operations=operations,
+        mathops=mathops,
         bias=bias,
     )
     linear.weight = Parameter(torch.ones_like(linear.weight))
@@ -82,7 +82,7 @@ class LinearTest(TensorTestCase):
 
     def test_different_quantization(self) -> None:
         linear = linear_base_with_fixed_params(
-            in_features=3, out_features=1, bias=True, operations=AddThreeOperations()
+            in_features=3, out_features=1, bias=True, mathops=AddThreeOperations()
         )
 
         actual = linear(tensor([1, 2, 3]))
@@ -96,7 +96,7 @@ class LinearTest(TensorTestCase):
             in_features=3,
             out_features=1,
             bias=False,
-            operations=FixedMatmulResultOperations(expected),
+            mathops=FixedMatmulResultOperations(expected),
         )
 
         actual = linear(tensor([1, 2, 3]))
@@ -109,7 +109,7 @@ class LinearTest(TensorTestCase):
             in_features=3,
             out_features=1,
             bias=True,
-            operations=FixedAddResultOperations(expected),
+            mathops=FixedAddResultOperations(expected),
         )
 
         actual = linear(tensor([1, 2, 3]))

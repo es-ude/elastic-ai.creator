@@ -16,7 +16,7 @@ class AddOneOperations(PlainOperations):
 
 def test_matches_torch_convolution_without_quantization() -> None:
     layer = Conv2d(
-        operations=PlainOperations(),
+        mathops=PlainOperations(),
         in_channels=2,
         out_channels=3,
         kernel_size=(2, 3),
@@ -32,7 +32,7 @@ def test_matches_torch_convolution_without_quantization() -> None:
 
 def test_quantizes_weight_bias_and_output() -> None:
     layer = Conv2d(
-        operations=AddOneOperations(), in_channels=1, out_channels=1, kernel_size=2
+        mathops=AddOneOperations(), in_channels=1, out_channels=1, kernel_size=2
     )
     torch.nn.init.zeros_(layer.weight)
     torch.nn.init.zeros_(layer.bias)

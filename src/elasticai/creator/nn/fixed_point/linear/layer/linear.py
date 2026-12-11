@@ -15,12 +15,13 @@ from elasticai.creator.nn.fixed_point.math_operations import MathOperations
 class Linear(DesignCreatorModule, LinearBase):
     def __init__(
         self,
-        in_features: int,
-        out_features: int,
         total_bits: int,
         frac_bits: int,
+        in_features: int,
+        out_features: int,
         bias: bool = True,
         device: Any = None,
+        dtype: Any = None,
     ) -> None:
         self._params = FxpParams(
             total_bits=total_bits, frac_bits=frac_bits, signed=True
@@ -29,9 +30,10 @@ class Linear(DesignCreatorModule, LinearBase):
         super().__init__(
             in_features=in_features,
             out_features=out_features,
-            operations=MathOperations(config=self._config),
+            mathops=MathOperations(config=self._config),
             bias=bias,
             device=device,
+            dtype=dtype,
         )
 
     def get_params(self) -> tuple[list[list[float]], list[float]]:
@@ -41,9 +43,9 @@ class Linear(DesignCreatorModule, LinearBase):
 
     def get_params_quant(self) -> tuple[list[list[int]], list[int]]:
         weights, bias = self.get_params()
-        weights = self._operations.quantize(torch.tensor(weights)).tolist()
+        weights = self._mathops.quantize(torch.tensor(weights)).tolist()
         bias_tensor = torch.tensor(bias, dtype=torch.float32)
-        bias = self._operations.quantize(bias_tensor).tolist()
+        bias = self._mathops.quantize(bias_tensor).tolist()
         q_weights = [[self._config.cut_as_integer(w) for w in row] for row in weights]
         q_bias = list(map(self._config.cut_as_integer, bias))  # type: ignore
         return q_weights, q_bias

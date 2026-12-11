@@ -10,8 +10,8 @@ from .design import MacDesign
 
 class MacLayer:
     def __init__(self, vector_width: int, fxp_params: FxpParams):
-        self.ops = MathOperations(
-            FxpArithmetic(
+        self._mathops = MathOperations(
+            config=FxpArithmetic(
                 FxpParams(
                     total_bits=fxp_params.total_bits, frac_bits=fxp_params.frac_bits
                 )
@@ -22,7 +22,7 @@ class MacLayer:
         self.name = "fxp_mac"
 
     def __call__(self, a, b):
-        return self.ops.matmul(a, b)
+        return self._mathops.matmul(a, b)
 
     def create_design(self, name: str) -> Savable:
         return MacDesign(

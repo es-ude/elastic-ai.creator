@@ -11,21 +11,26 @@ class LeakyReLU(DesignCreatorModule, LeakyReLUBase):
         self,
         total_bits: int,
         frac_bits: int,
-        init: float = 0.25,
+        negative_slope: float = 0.25,
+        inplace: bool = False,
     ) -> None:
         """Quantized Activation Function for Leaky ReLU
         :param total_bits:          Total number of bits
         :param frac_bits:           Number of fractional bits
-        :param init:                Initial value of the negative slope
+        :param negative_slope:      Slope for negative inputs
+        :param inplace:             Overwrite the inputs instead of creating a new tensor
         """
         self._params = FxpParams(
             total_bits=total_bits, frac_bits=frac_bits, signed=True
         )
         self._config = FxpArithmetic(self._params)
-        super().__init__(mathops=MathOperations(self._config), init=init)
+        super().__init__(
+            mathops=MathOperations(config=self._config),
+            negative_slope=negative_slope,
+            inplace=inplace,
+        )
         self._total_bits = total_bits
         self._frac_bits = frac_bits
-        self._init = init
 
     def get_params(self) -> list[float]:
         return [self.negative_slope]

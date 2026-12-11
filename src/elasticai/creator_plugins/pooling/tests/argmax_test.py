@@ -151,7 +151,7 @@ def test_codesign(
     num_inputs: int,
     index_bits: int,
 ):
-    layer = ArgMax(total_bits=total_bits, in_features=num_inputs)
+    layer = ArgMax(total_bits=total_bits)
     stimuli = build_stimuli(total_bits, num_inputs)
     xin = tensor(stimuli) * 2.0**-frac_bits
     expected = [[index] for index in layer(xin).tolist()]

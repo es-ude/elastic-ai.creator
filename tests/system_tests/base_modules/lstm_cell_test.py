@@ -29,7 +29,7 @@ def create_lstm_cell_and_reference(
     input_size: int,
     hidden_size: int,
     bias: bool,
-    operations: MathOperations = PlainOperations(),
+    mathops: MathOperations = PlainOperations(),
 ) -> tuple[LSTMCell, torch.nn.LSTMCell]:
     cell = LSTMCell(
         input_size=input_size,
@@ -37,7 +37,7 @@ def create_lstm_cell_and_reference(
         bias=bias,
         sigmoid_factory=torch.nn.Sigmoid,
         tanh_factory=torch.nn.Tanh,
-        operations=operations,
+        mathops=mathops,
     )
     reference_cell = torch.nn.LSTMCell(
         input_size=input_size, hidden_size=hidden_size, bias=bias
@@ -118,7 +118,7 @@ class LSTMCellTest(TensorTestCase):
             input_size=1,
             hidden_size=2,
             bias=True,
-            operations=FixedMulOperations([0.0]),
+            mathops=FixedMulOperations([0.0]),
             sigmoid_factory=torch.nn.Sigmoid,
             tanh_factory=torch.nn.Tanh,
         )
@@ -134,7 +134,7 @@ class LSTMCellTest(TensorTestCase):
             input_size=1,
             hidden_size=2,
             bias=False,
-            operations=FixedAddOperations([0.0]),
+            mathops=FixedAddOperations([0.0]),
             sigmoid_factory=torch.nn.Sigmoid,
             tanh_factory=torch.nn.Tanh,
         )
@@ -150,7 +150,7 @@ class LSTMCellTest(TensorTestCase):
             input_size=1,
             hidden_size=2,
             bias=False,
-            operations=PlainOperations(),
+            mathops=PlainOperations(),
             sigmoid_factory=ZeroActivation,
             tanh_factory=torch.nn.Tanh,
         )
@@ -166,7 +166,7 @@ class LSTMCellTest(TensorTestCase):
             input_size=1,
             hidden_size=2,
             bias=False,
-            operations=PlainOperations(),
+            mathops=PlainOperations(),
             sigmoid_factory=torch.nn.Sigmoid,
             tanh_factory=ZeroActivation,
         )

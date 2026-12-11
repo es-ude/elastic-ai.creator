@@ -19,7 +19,9 @@ def test_build_test_leaky_relu_design(
         FxpParams(total_bits=total_bits, frac_bits=frac_bits, signed=True)
     )
 
-    dut = nn_creator.LeakyReLU(total_bits=total_bits, frac_bits=frac_bits, init=init)
+    dut = nn_creator.LeakyReLU(
+        total_bits=total_bits, frac_bits=frac_bits, negative_slope=init
+    )
     routine_testing_precomputed_module(
         dut=dut,
         num_steps=2**total_bits,

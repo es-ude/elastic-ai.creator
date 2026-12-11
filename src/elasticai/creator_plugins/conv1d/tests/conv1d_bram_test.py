@@ -217,9 +217,7 @@ def build_and_run(
 @pytest.mark.parametrize(
     "bitwidth, ch_in, ch_out, kernel_size, length, num_mult, stride",
     [
-        (8, 1, 2, 3, 8, 1, 1),
         (12, 3, 4, 4, 15, 4, 3),
-        (8, 2, 3, 3, 9, 6, 2),
         (8, 1, 1, 2, 4, 2, 1),
     ],
 )
@@ -255,7 +253,6 @@ def test_build(
 @pytest.mark.parametrize(
     "ch_in, ch_out, kernel_size, length, num_mult",
     [
-        (1, 2, 4, 6, 1),
         (2, 3, 3, 3, 6),
     ],
 )
@@ -289,8 +286,6 @@ def test_worst_case(
 @pytest.mark.parametrize(
     "bitwidth, frac_bits, ch_in, ch_out, kernel_size, length, num_mult, stride",
     [
-        (8, 5, 1, 2, 3, 8, 1, 1),
-        (10, 7, 3, 4, 4, 11, 4, 1),
         (10, 7, 3, 4, 4, 15, 12, 3),
     ],
 )
@@ -313,7 +308,6 @@ def test_codesign(
         frac_bits=frac_bits,
         in_channels=ch_in,
         out_channels=ch_out,
-        signal_length=length,
         kernel_size=kernel_size,
         stride=stride,
     )

@@ -16,10 +16,10 @@ class MathOperations(QuantizeTruncate, TwosScale, ParamExponent, Protocol): ...
 class LeakyReLU2(torch.nn.LeakyReLU):
     def __init__(
         self,
-        math_operations: MathOperations,
+        mathops: MathOperations,
         init: float = 0.125,
     ) -> None:
-        self._mathops = math_operations
+        self._mathops = mathops
         self.exp = self._mathops.get_exponent(Tensor([init]))
         self.slope = float(2 ** int(self.exp))
         super().__init__(negative_slope=self.slope)

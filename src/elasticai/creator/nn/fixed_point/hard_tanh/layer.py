@@ -15,14 +15,16 @@ class HardTanh(DesignCreatorModule, HardTanhBase):
         frac_bits: int,
         min_val: float = -1.0,
         max_val: float = 1.0,
+        inplace: bool = False,
     ) -> None:
         """Quantized Activation Function for Sigmoid
         :param total_bits:   Total number of bits
         :param frac_bits:    Fraction of bits
         :param min_val:      Floating value of the minimal input/output value (downer limitation)
         :param max_val:      Floating value of the minimal input/output value (upper limitation)
+        :param inplace:      Overwrite the inputs instead of creating a new tensor
         """
-        super().__init__(min_val, max_val)
+        super().__init__(min_val, max_val, inplace=inplace)
         self._params = FxpParams(
             total_bits=total_bits, frac_bits=frac_bits, signed=True
         )

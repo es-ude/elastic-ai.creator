@@ -13,7 +13,7 @@ class MathOperations(Quantize, Protocol): ...
 class Conv2d(_Conv2d):
     def __init__(
         self,
-        operations: MathOperations,
+        mathops: MathOperations,
         in_channels: int,
         out_channels: int,
         kernel_size: int | tuple[int, int],
@@ -38,12 +38,12 @@ class Conv2d(_Conv2d):
             device=device,
             dtype=dtype,
         )
-        self._operations = operations
+        self._mathops = mathops
 
     def forward(self, x: Tensor) -> Tensor:
-        quantized_weights = self._operations.quantize(self.weight)
+        quantized_weights = self._mathops.quantize(self.weight)
         quantized_bias = (
-            self._operations.quantize(self.bias) if self.bias is not None else None
+            self._mathops.quantize(self.bias) if self.bias is not None else None
         )
         convolved = conv2d(
             input=x,
@@ -54,4 +54,4 @@ class Conv2d(_Conv2d):
             dilation=self.dilation,
             groups=self.groups,
         )
-        return self._operations.quantize(convolved)
+        return self._mathops.quantize(convolved)

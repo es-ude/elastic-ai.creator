@@ -171,7 +171,7 @@ def test_codesign(
     dut = FUNC_REGISTRY[func](
         total_bits=total_bits, frac_bits=frac_bits, num_steps=num_steps, use_lut=True
     )
-    dut.create_design("1").save_to(destination=build_dir, take_vhdl=False)  # type: ignore
+    dut.create_design("1").save_to(destination=build_dir, take_vhdl=False)
 
     ref = REF_REGISTRY[func]()
 

@@ -13,10 +13,10 @@ class MathOperations(Quantize, Add, MatMul, Protocol): ...
 class Linear(torch.nn.Linear):
     def __init__(
         self,
+        mathops: MathOperations,
         in_features: int,
         out_features: int,
-        operations: MathOperations,
-        bias: bool,
+        bias: bool = True,
         device: Any = None,
         dtype: Any = None,
     ) -> None:
@@ -27,12 +27,12 @@ class Linear(torch.nn.Linear):
             device=device,
             dtype=dtype,
         )
-        self._operations = operations
+        self._mathops = mathops
         self._cached_params: tuple[torch.Tensor, torch.Tensor | None] | None = None
 
     def _quantize_params(self) -> tuple[torch.Tensor, torch.Tensor | None]:
-        weight = self._operations.quantize(self.weight)
-        bias = None if self.bias is None else self._operations.quantize(self.bias)
+        weight = self._mathops.quantize(self.weight)
+        bias = None if self.bias is None else self._mathops.quantize(self.bias)
         return weight, bias
 
     @contextmanager
@@ -47,7 +47,7 @@ class Linear(torch.nn.Linear):
         params = self._cached_params
         weight, bias = self._quantize_params() if params is None else params
         if bias is None:
-            W = self._operations.matmul(x, weight.T)
+            W = self._mathops.matmul(x, weight.T)
         else:
-            W = self._operations.add(a=self._operations.matmul(x, weight.T), b=bias)
-        return self._operations.quantize(W)
+            W = self._mathops.add(a=self._mathops.matmul(x, weight.T), b=bias)
+        return self._mathops.quantize(W)

@@ -10,11 +10,16 @@ from tests.tensor_test_case import TensorTestCase
 
 
 def create_lstm(
-    input_size: int, hidden_size: int, bias: bool, batch_first: bool
+    input_size: int,
+    hidden_size: int,
+    bias: bool,
+    batch_first: bool,
+    num_layers: int = 1,
 ) -> tuple[torch.nn.Module, torch.nn.Module]:
     lstm_args: dict[str, Any] = dict(
         input_size=input_size,
         hidden_size=hidden_size,
+        num_layers=num_layers,
         bias=bias,
         batch_first=batch_first,
     )
@@ -27,12 +32,13 @@ def create_lstm(
 
     lstm = LSTM(**lstm_args, layers=Layers())
     reference_lstm = torch.nn.LSTM(**lstm_args)
-    cell = cast(torch.nn.LSTMCell, lstm.cell)
-    cell.weight_ih = reference_lstm.weight_ih_l0
-    cell.weight_hh = reference_lstm.weight_hh_l0
-    if bias:
-        cell.bias_ih = reference_lstm.bias_ih_l0
-        cell.bias_hh = reference_lstm.bias_hh_l0
+    for layer, cell in enumerate(lstm.cells):
+        cell = cast(torch.nn.LSTMCell, cell)
+        cell.weight_ih = getattr(reference_lstm, f"weight_ih_l{layer}")
+        cell.weight_hh = getattr(reference_lstm, f"weight_hh_l{layer}")
+        if bias:
+            cell.bias_ih = getattr(reference_lstm, f"bias_ih_l{layer}")
+            cell.bias_hh = getattr(reference_lstm, f"bias_hh_l{layer}")
 
     return lstm, reference_lstm
 
@@ -43,7 +49,7 @@ class OutputsZeroLSTMCell(LSTMCell):
             input_size=input_size,
             hidden_size=hidden_size,
             bias=bias,
-            operations=PlainOperations(),
+            mathops=PlainOperations(),
             sigmoid_factory=torch.nn.Sigmoid,
             tanh_factory=torch.nn.Tanh,
         )
@@ -111,6 +117,35 @@ class LSTMTest(TensorTestCase):
         inputs = input_data((8, 4, 2))
         state = (input_data((1, 8, 3)), input_data((1, 8, 3)))
         self.assertLSTMOutputsEqual(lstm, reference_lstm, inputs, state)
+
+    def test_lstm_with_two_layers_equals_pytorch_lstm(self) -> None:
+        lstm, reference_lstm = create_lstm(
+            input_size=2, hidden_size=3, bias=True, batch_first=True, num_layers=2
+        )
+        inputs = input_data((8, 4, 2))
+        state = (input_data((2, 8, 3)), input_data((2, 8, 3)))
+        self.assertLSTMOutputsEqual(lstm, reference_lstm, inputs, state)
+
+    def test_lstm_with_two_layers_equals_pytorch_lstm_without_batches(self) -> None:
+        lstm, reference_lstm = create_lstm(
+            input_size=2, hidden_size=3, bias=False, batch_first=False, num_layers=2
+        )
+        inputs = input_data((4, 2))
+        self.assertLSTMOutputsEqual(lstm, reference_lstm, inputs)
+
+    def test_lstm_rejects_unsupported_arguments(self) -> None:
+        class Layers:
+            def lstm(self, input_size: int, hidden_size: int, bias: bool):
+                return torch.nn.LSTMCell(input_size, hidden_size, bias)
+
+        with self.assertRaises(NotImplementedError):
+            LSTM(2, 3, bidirectional=True, layers=Layers())
+        with self.assertRaises(NotImplementedError):
+            LSTM(2, 3, proj_size=1, layers=Layers())
+        with self.assertRaises(ValueError):
+            LSTM(2, 3, num_layers=0, layers=Layers())
+        with self.assertRaises(ValueError):
+            LSTM(2, 3, dropout=1.5, layers=Layers())
 
     def test_lstm_uses_given_lstm_cell(self) -> None:
         class Layers:

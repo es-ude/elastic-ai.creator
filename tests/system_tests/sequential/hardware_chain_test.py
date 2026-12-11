@@ -148,12 +148,12 @@ def create_model(
         layer = Conv1d(
             in_channels=in_channels,
             out_channels=out_channels,
-            signal_length=signal_length,
             kernel_size=kernel_size,
             total_bits=fxp.total_bits,
             frac_bits=fxp.frac_bits,
         )
         set_random_parameters(layer, fxp, weight_range, rng)
+        layer(torch.zeros(1, in_channels, signal_length))
         return layer
 
     def linear(in_features: int, out_features: int) -> Linear:
@@ -169,34 +169,27 @@ def create_model(
     features = [
         conv1d(INPUT_SHAPE[0], 3, INPUT_SHAPE[1], 3),
         create_activation(activation, fxp.frac_bits),
-        MaxPooling1d(
-            total_bits=fxp.total_bits, in_features=9, kernel_size=2, num_channels=3
-        ),
+        MaxPooling1d(total_bits=fxp.total_bits, kernel_size=2),
     ]
     if classifier == "flatten":
         return Sequential(
             *features,
             conv1d(3, 4, 4, 2),
             create_activation(activation, fxp.frac_bits),
-            Flatten1d(total_bits=fxp.total_bits, in_features=3, num_channels=4),
+            Flatten1d(total_bits=fxp.total_bits),
             linear(12, 3),
-            ArgMax(total_bits=fxp.total_bits, in_features=3),
+            ArgMax(total_bits=fxp.total_bits),
         )
     return Sequential(
         *features,
         conv1d(3, 4, 4, 2),
         create_activation(activation, fxp.frac_bits),
-        AvgPooling1d(
-            total_bits=fxp.total_bits,
-            frac_bits=fxp.frac_bits,
-            in_features=3,
-            num_channels=4,
-        ),
-        Flatten1d(total_bits=fxp.total_bits, in_features=1, num_channels=4),
+        AvgPooling1d(total_bits=fxp.total_bits, frac_bits=fxp.frac_bits),
+        Flatten1d(total_bits=fxp.total_bits),
         linear(4, 5),
         create_activation(activation, fxp.frac_bits),
         linear(5, 3),
-        ArgMax(total_bits=fxp.total_bits, in_features=3),
+        ArgMax(total_bits=fxp.total_bits),
     )
 
 

@@ -159,9 +159,7 @@ def test_codesign(
     num_inputs: int,
     num_channels: int,
 ):
-    layer = Flatten1d(
-        total_bits=total_bits, in_features=num_inputs, num_channels=num_channels
-    )
+    layer = Flatten1d(total_bits=total_bits)
     step = 2.0**-frac_bits
     stimuli = build_stimuli(total_bits, num_inputs * num_channels)
     xin = tensor(stimuli).view(-1, num_channels, num_inputs) * step
