@@ -1,3 +1,6 @@
+from importlib.resources import files
+from pathlib import Path
+
 import cocotb
 import numpy as np
 import pytest
@@ -13,6 +16,7 @@ from elasticai.creator.testing import (
     all_within_tolerance,
     eai_testbench,
 )
+from elasticai.creator.testing.vector_wrapper import add_vector_input_wrapper
 from elasticai.creator_plugins import linear, mac, multipliers
 
 
@@ -68,8 +72,8 @@ def read_param_rom(
 
     num_mult is not needed, the weights are read word-wise by the layer only.
     """
-    weights = rom_values(dut.WEIGHT_ROM, bitwidth)[: size_input * size_output]
-    bias = rom_values(dut.BIAS_ROM, bitwidth)[:size_output]
+    weights = rom_values(dut.dut.WEIGHT_ROM, bitwidth)[: size_input * size_output]
+    bias = rom_values(dut.dut.BIAS_ROM, bitwidth)[:size_output]
     return LogicArray("".join(reversed(bias))), LogicArray("".join(reversed(weights)))
 
 
@@ -100,7 +104,7 @@ async def linear_tb(
     dut.EN.value = 0
     dut.DO_CALC.value = 0
     dut.NEXT_RDY.value = 1
-    dut.DATA_IN.value = 0
+    dut.VEC_IN.value = 0
 
     # Start clock and make reset
     cocotb.start_soon(Clock(dut.CLK_SYS, period_clk, unit="ns").start())
@@ -134,7 +138,7 @@ async def linear_tb(
         )
     for data_batch, expected_batch in zip(data_in, expected):
         dut.DO_CALC.value = 1
-        dut.DATA_IN.value = LogicArray(
+        dut.VEC_IN.value = LogicArray(
             "".join(
                 conv.integer_to_binary_string_verilog(d).split("b")[-1]
                 for d in data_batch
@@ -207,22 +211,24 @@ def test_template(
             path2save=build_dir,
             module_name=f"lutrom_{name}",
         )
-    cocotb_test_fixture.set_top_module_name("LINEAR_ARRAY")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_package(linear, "verilog/linear_array.v")
     cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_core.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
-    cocotb_test_fixture.run(
-        params={
+    add_vector_input_wrapper(
+        cocotb_test_fixture,
+        "LINEAR_ARRAY",
+        files=[Path(str(files(linear))) / "verilog/linear_array.v"],
+        parameters={
             "BITWIDTH": bitwidth,
             "NUM_MULT": num_mult,
             "SIZE_INPUT": size_input,
             "SIZE_OUTPUT": size_output,
             "BITS_SCALE_BIAS": 0,
         },
-        defines={},
     )
+    cocotb_test_fixture.run(params={}, defines={})
 
 
 @pytest.mark.simulation
@@ -296,9 +302,9 @@ def test_build(
             "expected_in": [],
         }
     )
-    cocotb_test_fixture.set_top_module_name("LINEAR_ARRAY_0")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+    add_vector_input_wrapper(cocotb_test_fixture, "LINEAR_ARRAY_0")
     cocotb_test_fixture.run(
         params={},
         defines={},
@@ -373,9 +379,9 @@ def test_codesign(
             "expected_in": expected_out.int().tolist(),
         }
     )
-    cocotb_test_fixture.set_top_module_name("LINEAR_ARRAY_1")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+    add_vector_input_wrapper(cocotb_test_fixture, "LINEAR_ARRAY_1")
     cocotb_test_fixture.run(
         params={},
         defines={},
@@ -446,9 +452,9 @@ def test_limits(
         for data in data_in
     ]
     cocotb_test_fixture.write({"data_in": data_in, "expected_in": expected})
-    cocotb_test_fixture.set_top_module_name("LINEAR_ARRAY_0")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+    add_vector_input_wrapper(cocotb_test_fixture, "LINEAR_ARRAY_0")
     cocotb_test_fixture.run(params={}, defines={})
 
 
@@ -536,7 +542,7 @@ def test_estimated_bits_oversize(
         for data in data_in
     ]
     cocotb_test_fixture.write({"data_in": data_in, "expected_in": expected})
-    cocotb_test_fixture.set_top_module_name("LINEAR_ARRAY_0")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+    add_vector_input_wrapper(cocotb_test_fixture, "LINEAR_ARRAY_0")
     cocotb_test_fixture.run(params={}, defines={})

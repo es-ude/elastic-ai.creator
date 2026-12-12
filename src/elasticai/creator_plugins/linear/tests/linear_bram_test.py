@@ -1,4 +1,5 @@
 import os
+from importlib.resources import files
 from pathlib import Path
 
 import cocotb
@@ -16,6 +17,7 @@ from elasticai.creator.testing import (
     all_within_tolerance,
     eai_testbench,
 )
+from elasticai.creator.testing.vector_wrapper import add_vector_input_wrapper
 from elasticai.creator_plugins import bram, linear, mac, multipliers
 from elasticai.creator_plugins.bram.utils import write_mem_file
 from elasticai.creator_plugins.linear.utils import (
@@ -59,7 +61,7 @@ def model_linear(
 
 def apply_data(dut, bitwidth: int, data: list[int]) -> None:
     conv = int_converter(total_bits=bitwidth, signed=True)
-    dut.DATA_IN.value = LogicArray(
+    dut.VEC_IN.value = LogicArray(
         "".join(conv.integer_to_binary_string_verilog(d).split("b")[-1] for d in data)
     )
 
@@ -132,7 +134,7 @@ async def linear_bram_tb(
     dut.EN.value = 0
     dut.DO_CALC.value = 0
     dut.NEXT_RDY.value = 1
-    dut.DATA_IN.value = 0
+    dut.VEC_IN.value = 0
     dut.PARAM_WE.value = 0
     dut.PARAM_ADR.value = 0
     dut.PARAM_DIN.value = 0
@@ -235,7 +237,7 @@ async def linear_equivalence_tb(
     dut.EN.value = 0
     dut.DO_CALC.value = 0
     dut.NEXT_RDY.value = 1
-    dut.DATA_IN.value = 0
+    dut.VEC_IN.value = 0
 
     cocotb.start_soon(Clock(dut.CLK_SYS, 2, unit="ns").start())
     await ClockCycles(dut.CLK_SYS, 4)
@@ -375,9 +377,9 @@ def build_and_run(
             "is_pipelined": is_pipelined,
         }
     )
-    cocotb_test_fixture.set_top_module_name(f"{types[-1].upper()}_0")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+    add_vector_input_wrapper(cocotb_test_fixture, f"{types[-1].upper()}_0")
     cocotb_test_fixture.run(params={}, defines={})
 
 
@@ -413,9 +415,6 @@ def run_template(
             "is_pipelined": is_pipelined,
         }
     )
-    cocotb_test_fixture.set_top_module_name(
-        "LINEAR_BRAM_PIPELINED" if is_pipelined else "LINEAR_BRAM"
-    )
     cocotb_test_fixture.clear_srcs()
     if is_pipelined:
         cocotb_test_fixture.add_srcs_from_package(
@@ -425,6 +424,13 @@ def run_template(
     cocotb_test_fixture.add_srcs_from_package(bram, "verilog/bram_dual_port.v")
     cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_core.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
+    template = "linear_bram_pipelined.v" if is_pipelined else "linear_bram.v"
+    add_vector_input_wrapper(
+        cocotb_test_fixture,
+        "LINEAR_BRAM_PIPELINED" if is_pipelined else "LINEAR_BRAM",
+        files=[Path(str(files(linear))) / "verilog" / template]
+        + [Path(str(files(linear))) / "verilog/linear_bram.v"],
+    )
     cocotb_test_fixture.run(params={}, defines={})
 
 
@@ -605,12 +611,34 @@ def build_top(
         for prefix in ("ARRAY", "BRAM")
     )
 
+    bits_adr = size_input.bit_length()
+    bits_rd = size_output.bit_length()
+
+    def all_results(prefix: str) -> str:
+        return "".join(
+            f"    assign {prefix}_ADR_OUT[{result * bits_rd} +: {bits_rd}] = {result};\n"
+            for result in range(size_output)
+        )
+
     def instance(prefix: str, extra_ports: str = "") -> str:
+        reads = "".join(
+            f"    assign {prefix}_DATA_IN[{lane * bitwidth} +: {bitwidth}] = "
+            f"VEC_IN[{prefix}_ADR_IN[{lane * bits_adr} +: {bits_adr}] * {bitwidth}"
+            f" +: {bitwidth}];\n"
+            for lane in range(num_mult)
+        )
         return (
-            f"    LINEAR_{prefix}{variant}_0 DUT_{prefix} (\n"
+            f"    wire [{num_mult * bits_adr - 1}:0] {prefix}_ADR_IN;\n"
+            f"    wire [{num_mult * bitwidth - 1}:0] {prefix}_DATA_IN;\n"
+            f"{reads}"
+            f"    wire [{size_output * bits_rd - 1}:0] {prefix}_ADR_OUT;\n"
+            f"{all_results(prefix)}"
+            f"    LINEAR_{prefix}{variant}_0 #(.NUM_RD({size_output})) DUT_{prefix} (\n"
             "        .CLK_SYS(CLK_SYS), .RSTN(RSTN), .EN(EN), .DO_CALC(DO_CALC),\n"
             "        .NEXT_RDY(NEXT_RDY),\n"
-            "        .DATA_IN(DATA_IN),\n"
+            f"        .ADR_IN({prefix}_ADR_IN),\n"
+            f"        .DATA_IN({prefix}_DATA_IN),\n"
+            f"        .ADR_OUT({prefix}_ADR_OUT),\n"
             f"        .DATA_OUT({prefix}_DATA_OUT),\n"
             f"        .DATA_VALID({prefix}_DATA_VALID),\n"
             f"        .MOD_RDY({prefix}_MOD_RDY){extra_ports}\n"
@@ -630,7 +658,7 @@ def build_top(
         "    input wire EN,\n"
         "    input wire DO_CALC,\n"
         "    input wire NEXT_RDY,\n"
-        f"    input wire [{width_in - 1}:0] DATA_IN,\n"
+        f"    input wire [{width_in - 1}:0] VEC_IN,\n"
         f"{outputs}\n"
         ");\n" + instance("ARRAY") + instance("BRAM", no_writes) + "endmodule\n"
     )

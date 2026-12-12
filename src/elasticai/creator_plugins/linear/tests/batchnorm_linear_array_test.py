@@ -14,6 +14,7 @@ from elasticai.creator.testing import (
     eai_testbench,
     error_count_outside_tolerance,
 )
+from elasticai.creator.testing.vector_wrapper import add_vector_input_wrapper
 
 from .linear_array_test import model_linear_layer, read_param_rom, reconstruct_results
 
@@ -38,7 +39,7 @@ async def batchnorm_linear_tb(
     dut.EN.value = 0
     dut.DO_CALC.value = 0
     dut.NEXT_RDY.value = 1
-    dut.DATA_IN.value = 0
+    dut.VEC_IN.value = 0
 
     # Start clock and make reset
     cocotb.start_soon(Clock(dut.CLK_SYS, period_clk, unit="ns").start())
@@ -73,7 +74,7 @@ async def batchnorm_linear_tb(
     wrong_cases = 0
     for data_batch, expected_batch in zip(data_in, expected):
         dut.DO_CALC.value = 1
-        dut.DATA_IN.value = LogicArray(
+        dut.VEC_IN.value = LogicArray(
             "".join(
                 conv.integer_to_binary_string_verilog(d).split("b")[-1]
                 for d in data_batch
@@ -164,9 +165,9 @@ def test_codesign(
             "expected_in": expected_out.int().tolist(),
         }
     )
-    cocotb_test_fixture.set_top_module_name("LINEAR_ARRAY_1")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+    add_vector_input_wrapper(cocotb_test_fixture, "LINEAR_ARRAY_1")
     cocotb_test_fixture.run(
         params={},
         defines={},
