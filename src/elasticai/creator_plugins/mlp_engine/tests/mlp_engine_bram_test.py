@@ -1,3 +1,6 @@
+from importlib.resources import files
+from pathlib import Path
+
 import cocotb
 import numpy as np
 import pytest
@@ -5,6 +8,7 @@ import torch
 from cocotb.triggers import FallingEdge
 
 from elasticai.creator.testing import CocotbTestFixture, eai_testbench
+from elasticai.creator.testing.vector_wrapper import add_vector_input_wrapper
 from elasticai.creator_plugins import act_func, bram, mac, mlp_engine, multipliers
 from elasticai.creator_plugins.mlp_engine.model import sequential_parameters
 from elasticai.creator_plugins.mlp_engine.src.mlp_engine import (
@@ -80,13 +84,17 @@ def test_template(cocotb_test_fixture: CocotbTestFixture) -> None:
             "word_bits": bitwidth * num_mult,
         }
     )
-    cocotb_test_fixture.set_top_module_name("MLP_ENGINE_BRAM")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_package(mlp_engine, "verilog/mlp_engine_bram.v")
     cocotb_test_fixture.add_srcs_from_package(act_func, "verilog/precomputed_scalar.v")
     cocotb_test_fixture.add_srcs_from_package(bram, "verilog/bram_dual_port.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
     cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_core.v")
+    add_vector_input_wrapper(
+        cocotb_test_fixture,
+        "MLP_ENGINE_BRAM",
+        files=[Path(str(files(mlp_engine))) / "verilog/mlp_engine_bram.v"],
+    )
     cocotb_test_fixture.run(params={}, defines={})
 
 
@@ -134,9 +142,9 @@ def build_and_run(
             "word_bits": bits * params["NUM_MULT"],
         }
     )
-    fixture.set_top_module_name("MLP_ENGINE_BRAM_0")
     fixture.clear_srcs()
     fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+    add_vector_input_wrapper(fixture, "MLP_ENGINE_BRAM_0")
     fixture.run(params={}, defines={})
 
 
