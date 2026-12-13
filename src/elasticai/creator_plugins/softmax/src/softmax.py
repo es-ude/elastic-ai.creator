@@ -32,7 +32,7 @@ def multiplier_bits(bits_exp: int, bits_recip: int) -> int:
 
 def computation_cycles(num_inputs: int, num_rows: int) -> int:
     """Number of clock cycles of one run."""
-    return num_rows * (3 * num_inputs + 1)
+    return num_rows * (3 * num_inputs + 6)
 
 
 def recip_table(recip_addr: int, scale: int) -> list[int]:

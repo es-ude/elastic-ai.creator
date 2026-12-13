@@ -51,7 +51,7 @@ class Softmax(DesignCreatorModule):
                                 (the number of values in one row is taken from the
                                 first forward pass)
         :param num_rows:        Number of rows the hardware processes in one run,
-                                taken from DATA_IN in the order of torch.flatten
+                                taken from VEC_IN in the order of torch.flatten
         :param exp_frac_bits:   Fraction bits of the exp table, default
                                 total_bits + frac_bits
         :param recip_addr_bits: Address bits of the reciprocal table, default

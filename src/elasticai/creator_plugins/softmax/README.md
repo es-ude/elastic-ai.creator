@@ -11,13 +11,16 @@ look-up tables and one multiplier, without a divider. It has the same handshake 
 | `EN`         | in        | Enable. Low during a run aborts it                                   |
 | `DO_CALC`    | in        | The rising edge starts a run                                         |
 | `MOD_RDY`    | out       | High while no run is active                                          |
-| `DATA_IN`    | in        | `NUM_ROWS * NUM_INPUTS` signed values, has to be stable during a run |
-| `DATA_OUT`   | out       | `NUM_ROWS * NUM_INPUTS` signed values                                |
+| `ADR_IN`     | out       | Address of the input value, `$clog2(NUM_ROWS * NUM_INPUTS + 1)` bits  |
+| `DATA_IN`    | in        | The input value of `ADR_IN`, combinational read, stable during a run  |
+| `ADR_OUT`    | in        | `NUM_RD` addresses of results                                         |
+| `DATA_OUT`   | out       | `NUM_RD` results of these addresses (combinational read)              |
 | `DATA_VALID` | out       | High when `DATA_OUT` holds the result of the last complete run        |
 
 `DATA_VALID` is low while `EN` is low. After an aborted run it stays low until
-the next complete run. Element 0 is placed at the MSB, rows follow each other
-as in `torch.flatten`.
+the next complete run. Element 0 is placed at the MSB (address `NUM_ROWS * NUM_INPUTS - 1 - i` for
+element `i`), rows follow each other as in `torch.flatten`. With `NUM_RD = NUM_ROWS * NUM_INPUTS` and
+`ADR_OUT[k] = k` `DATA_OUT` is the vector of all results.
 
 ## Computation
 
@@ -31,8 +34,8 @@ y_i = saturate(floor(e_i * r / 2^(SHIFT + p)) + Z_Y)
 ```
 
 `LUT_RECIP` holds the precomputed reciprocal of the normalized sum `1 + f`, so the division becomes a
-look-up, a multiplication and a shift. A run takes `NUM_ROWS * (3 * NUM_INPUTS + 1)` cycles. The module
-stores no copy of the inputs; it reads `DATA_IN` three times per row.
+look-up, a multiplication and a shift. A run takes `NUM_ROWS * (3 * NUM_INPUTS + 6)` cycles (the exponential and the output path are pipelined). The module
+stores no copy of the inputs; it reads each value three times per row through `ADR_IN` / `DATA_IN`.
 
 | Parameter      | Description                                                  |
 |----------------|--------------------------------------------------------------|
