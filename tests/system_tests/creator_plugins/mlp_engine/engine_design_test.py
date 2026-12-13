@@ -53,8 +53,13 @@ def test_engine_has_the_interface_of_a_layer(tmp_path: Path) -> None:
     assert top.name == "MLP_ENGINE_ARRAY_NET"
     assert top.is_clocked
     assert {"CLK_SYS", "RSTN", "EN", "DO_CALC", "MOD_RDY", "NEXT_RDY"} <= set(top.ports)
-    assert top.width("DATA_IN") == 6 * 8
-    assert top.width("DATA_OUT") == 2 * 8
+    assert top.reads_by_address
+    assert "VEC_IN" not in top.ports
+    assert top.width("DATA_IN", {"NUM_MULT": 2}) == 2 * 8
+    assert top.width("ADR_IN", {"NUM_MULT": 2}) == 2 * 3
+    assert top.provides_read_port
+    assert top.width("DATA_OUT", {"NUM_READ_OUT": 2}) == 2 * 8
+    assert top.width("ADR_OUT", {"NUM_READ_OUT": 2}) == 2 * 2
 
 
 def test_engine_with_bram_shares_multiplier_and_memory_module(tmp_path: Path) -> None:

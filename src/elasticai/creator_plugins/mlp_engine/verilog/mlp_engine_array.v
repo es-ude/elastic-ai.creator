@@ -3,15 +3,13 @@
 // Engineer:        AE
 //
 // Create Date:     02.12.2026, 09:33:59
-// Last Change:     06.12.2026, 13:00:00
+// Last Change:     13.12.2026, 11:00:00
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Multilayer perceptron with one MAC unit for all layers (only inference)
 // Target Devices:  FPGA
-// Tool Versions:   1v1
-// Processing:      The rising edge of DO_CALC starts a run. All layers are computed one after the other
-//                  with NUM_MULT multipliers (MAC_CORE), the neurons follow without a gap. A run takes
-//                  1 + sum over the layers of (DIM_OUT * (ceil(DIM_IN / NUM_MULT) + 1) + 2) cycles.
-//                  Handshake (DATA_VALID, MOD_RDY, NEXT_RDY, abort with EN low) as in LINEAR_ARRAY.
+// Tool Versions:   1v2
+// Processing:      The rising edge of DO_CALC starts a run, all layers are computed one after the other with NUM_MULT multipliers.
+//                  Cycles: 1 + sum over the layers of (DIM_OUT * (ceil(DIM_IN / NUM_MULT) + 1) + 2). Handshake as in LINEAR_ARRAY.
 // Dependencies:    MAC_CORE (mac plugin) with MULT_SIGNED (multipliers plugin, DSP or LUT), precomputed scalar
 //                  function of the act_func plugin as activation, read-only memory
 //                  lutrom_single_port of the bram plugin for the weights (LUTROM_WEIGHTS, aligned, NUM_MULT
@@ -21,6 +19,13 @@
 // Improvements:    None
 //
 // Data ordering:   Element 0 is placed at the MSB (same as in LINEAR_ARRAY).
+//                  The input values are read by address like the input of a layer: ADR_IN holds NUM_MULT addresses of
+//                  $clog2(SIZE_INPUT + 1) bits (lane l: slice SIZE_INPUT-1-pos, i.e. element pos), DATA_IN the NUM_MULT values
+//                  of these addresses (combinational read), so there is no input vector.
+//                  The results are read by address as in a network of Sequential: ADR_OUT holds NUM_READ_OUT addresses
+//                  of $clog2(SIZE_OUTPUT + 1) bits, DATA_OUT the NUM_READ_OUT results (combinational read, valid with
+//                  DATA_VALID). Output neuron n is at the address SIZE_OUTPUT - 1 - n, with NUM_READ_OUT = SIZE_OUTPUT and
+//                  ADR_OUT[k] = k DATA_OUT is the vector of all results with neuron 0 at the MSB.
 //                  LAYER_DIMS, LAYER_OFFSETS, LAYER_ACT: element 0 at the LSB.
 //                  The bias ROM holds the bias of all neurons one after the other (layer by layer).
 //                  The weight ROM holds NUM_MULT weights per word: the weights of a neuron (row) are padded
@@ -41,6 +46,7 @@
 //                  MAX_DIM         --> Largest number of values of all layers
 //                  MAX_HIDDEN      --> Largest number of outputs of all layers except the last one
 //                                      (1 if there is only one layer)
+//                  NUM_READ_OUT        --> Number of results which are read per cycle with ADR_OUT (SIZE_OUTPUT: all results as one vector)
 // Localparams:     NUM_BIAS        --> Number of values in the bias ROM
 //                  NUM_WORDS       --> Number of words (NUM_MULT weights each) in the weight ROM
 //                  LAYER_DIMS      --> Number of values before and after each layer (BITS_DIM bit each)
@@ -57,7 +63,8 @@ module MLP_ENGINE_ARRAY#(
     parameter integer SIZE_INPUT = 6,
     parameter integer SIZE_OUTPUT = 3,
     parameter integer MAX_DIM = 6,
-    parameter integer MAX_HIDDEN = 1
+    parameter integer MAX_HIDDEN = 1,
+    parameter integer NUM_READ_OUT = 1
 )(
     input wire CLK_SYS,
     input wire RSTN,
@@ -65,16 +72,17 @@ module MLP_ENGINE_ARRAY#(
     input wire DO_CALC,
     output wire MOD_RDY,
     input wire NEXT_RDY,
-    input wire signed [SIZE_INPUT*BITWIDTH-1:0] DATA_IN,
-    output reg signed [SIZE_OUTPUT*BITWIDTH-1:0] DATA_OUT,
+    output wire [NUM_MULT*$clog2(SIZE_INPUT + 1)-1:0] ADR_IN,
+    input wire signed [NUM_MULT*BITWIDTH-1:0] DATA_IN,
+    input wire [NUM_READ_OUT*$clog2(SIZE_OUTPUT + 1)-1:0] ADR_OUT,
+    output wire signed [NUM_READ_OUT*BITWIDTH-1:0] DATA_OUT,
     output wire DATA_VALID
 );
     localparam integer NUM_BIAS = 3;
     localparam integer NUM_WORDS = 6;
     localparam integer BITS_DIM = $clog2(MAX_DIM + NUM_MULT + 1);
     // Groups of NUM_MULT values (words) of the input vector and of a hidden layer
-    localparam integer NUM_GIN = (SIZE_INPUT + NUM_MULT - 1) / NUM_MULT;
-    localparam integer BITS_GIN = (NUM_GIN > 1) ? $clog2(NUM_GIN) : 1;
+    localparam integer BITS_ADR_IN = $clog2(SIZE_INPUT + 1);
     localparam integer NUM_GHID = (MAX_HIDDEN + NUM_MULT - 1) / NUM_MULT;
     localparam integer BITS_GHID = (NUM_GHID > 1) ? $clog2(NUM_GHID) : 1;
     localparam integer NUM_BUF = (NUM_LAYERS > 2) ? 2 : 1;
@@ -99,7 +107,6 @@ module MLP_ENGINE_ARRAY#(
     // Addresses of the ROMs: the next weight word and the bias of the next neuron
     reg [BITS_WADR-1:0] wadr;
     reg [BITS_BADR-1:0] badr;
-    wire signed [BITWIDTH-1:0] data_in_vals [0:SIZE_INPUT-1];
     wire signed [BITWIDTH-1:0] buf_vals [0:NUM_MULT-1];
     wire [BITS_DIM-1:0] dims_in [0:NUM_LAYERS-1];
     wire [BITS_DIM-1:0] dims_out [0:NUM_LAYERS-1];
@@ -113,7 +120,9 @@ module MLP_ENGINE_ARRAY#(
     wire mac_calc, mac_clear, pending_write, do_write;
     wire [BITS_DIM-1:0] wr_neuron, wr_lane, wr_grp;
     wire [NUM_MULT*BITWIDTH-1:0] mac_data, mac_weights;
-    integer i;
+    localparam integer BITS_RD_PORT = $clog2(SIZE_OUTPUT + 1);
+    reg signed [BITWIDTH-1:0] result [0:SIZE_OUTPUT-1];
+    wire [BITS_RD_PORT-1:0] wr_result;
 
     genvar g;
     generate
@@ -131,12 +140,6 @@ module MLP_ENGINE_ARRAY#(
     assign dim_in = dims_in[layer];
     assign dim_out = dims_out[layer];
     assign first_layer = ~|layer;
-
-    generate
-        for(g = 0; g < SIZE_INPUT; g = g + 1) begin : g_data_in
-            assign data_in_vals[g] = DATA_IN[(SIZE_INPUT-1-g)*BITWIDTH +: BITWIDTH];
-        end
-    endgenerate
 
     // The output of neuron n of a hidden layer is kept in the memory of lane n % NUM_MULT at the
     // address n / NUM_MULT, so each lane has only one read port
@@ -211,17 +214,8 @@ module MLP_ENGINE_ARRAY#(
             wire signed [BITWIDTH-1:0] x_val, w_val;
             assign pos = idx + LANE;
             assign valid = (pos < dim_in) && (state == S_MAC);
-            // The input values of this lane: l, l + NUM_MULT, ... (zero behind the last value)
-            wire signed [BITWIDTH-1:0] lane_in [0:NUM_GIN-1];
-            genvar k;
-            for(k = 0; k < NUM_GIN; k = k + 1) begin : g_lane_in
-                if (k * NUM_MULT + lane < SIZE_INPUT) begin : g_value
-                    assign lane_in[k] = data_in_vals[k * NUM_MULT + lane];
-                end else begin : g_zero
-                    assign lane_in[k] = {BITWIDTH{1'b0}};
-                end
-            end
-            assign x_val = (!valid) ? {BITWIDTH{1'b0}} : ((first_layer) ? lane_in[grp[BITS_GIN-1:0]] : buf_vals[lane]);
+            assign ADR_IN[lane*BITS_ADR_IN +: BITS_ADR_IN] = SIZE_INPUT - 1 - pos;
+            assign x_val = (!valid) ? {BITWIDTH{1'b0}} : ((first_layer) ? DATA_IN[lane*BITWIDTH +: BITWIDTH] : buf_vals[lane]);
             assign w_val = (!valid) ? {BITWIDTH{1'b0}} : rom_dout[lane*BITWIDTH +: BITWIDTH];
 
             assign mac_data[lane*BITWIDTH +: BITWIDTH] = x_val;
@@ -265,6 +259,24 @@ module MLP_ENGINE_ARRAY#(
         .Q(y_act)
     );
 
+    // --- Results: neuron n of the last layer is the result at address SIZE_OUTPUT - 1 - n, so with the addresses
+    //     0 ... SIZE_OUTPUT - 1 on ADR_OUT the vector DATA_OUT has neuron 0 at the MSB. ADR_OUT reads them
+    assign wr_result = SIZE_OUTPUT - 1 - wr_neuron;
+
+    integer idx_init;
+    initial begin
+        for (idx_init = 0; idx_init < SIZE_OUTPUT; idx_init = idx_init + 1) begin
+            result[idx_init] = 'sd0;
+        end
+    end
+
+    genvar rd;
+    generate
+        for (rd = 0; rd < NUM_READ_OUT; rd = rd + 1) begin : g_rd
+            assign DATA_OUT[rd*BITWIDTH +: BITWIDTH] = result[ADR_OUT[rd*BITS_RD_PORT +: BITS_RD_PORT]];
+        end
+    endgenerate
+
     always@(posedge CLK_SYS) begin
         if(~RSTN) begin
             calc_delay <= 1'd1;
@@ -281,7 +293,6 @@ module MLP_ENGINE_ARRAY#(
             clear_neuron <= 'd0;
             wadr <= 'd0;
             badr <= 'd0;
-            DATA_OUT <= 'd0;
         end else begin
             calc_delay <= (EN) ? DO_CALC : calc_delay;
             calc_start <= start_trigger;
@@ -291,11 +302,7 @@ module MLP_ENGINE_ARRAY#(
 
             if(EN && busy) begin
                 if(do_write && last_layer) begin
-                    for(i = 0; i < SIZE_OUTPUT; i = i + 1) begin
-                        if(wr_neuron == i[BITS_DIM-1:0]) begin
-                            DATA_OUT[(SIZE_OUTPUT-1-i)*BITWIDTH +: BITWIDTH] <= y_out;
-                        end
-                    end
+                    result[wr_result] <= y_out;
                 end
                 clear_q <= (state == S_MAC) && (idx == 'd0);
                 clear_neuron <= neuron;
