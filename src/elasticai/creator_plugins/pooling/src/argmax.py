@@ -13,16 +13,16 @@ from elasticai.creator.ir2verilog import (
 
 @type_handler_iterable()
 def argmax(impl: DataGraph, _: Registry) -> Iterable[Code]:
-    min_bitwidth = max(1, (impl.attributes["NUM_INPUTS"] - 1).bit_length())
+    min_bitwidth = max(1, (impl.attributes["SIZE_INPUT"] - 1).bit_length())
     if impl.attributes["BITWIDTH_OUT"] < min_bitwidth:
         raise ValueError(f"BITWIDTH_OUT has to be at least {min_bitwidth}")
     package_path = "elasticai.creator_plugins.pooling"
     path2file = "verilog/argmax.v"
     _template = (
         TemplateDirector()
-        .parameter("BITWIDTH_IN")
+        .parameter("BITWIDTH")
         .parameter("BITWIDTH_OUT")
-        .parameter("NUM_INPUTS")
+        .parameter("SIZE_INPUT")
         .add_module_name()
         .set_prototype("\n".join(read_text(package_path, path2file)))
         .build()

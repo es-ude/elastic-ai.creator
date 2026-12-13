@@ -3,101 +3,141 @@
 // Engineer:        AE
 //
 // Create Date:     28.11.2026
-// Last Change:     11.12.2026, 11:40:00
+// Last Change:     12.12.2026, 12:10:00
 // Copied on: 	    §{date_copy_created}
-// Module Name:     1D Average-Pooling used in DNN (FxP and integer-only)
+// Module Name:     1D Average-Pooling used in DNN, serial version
 // Target Devices:  ASIC / FPGA
-// Tool Versions:   1v2
-// Processing:      Combinatorial: sum, requantization (floor) and saturation
-//                  Q = sat(floor((sum(A) - KERNEL_SIZE*Z_X) * M_Q / 2^M_Q_SHIFT) + Z_Y)
-//                  Window w starts at input w*STRIDE, there is no padding. Values which do not
-//                  fill a window are ignored. KERNEL_SIZE = NUM_INPUTS is the global average.
-//                  STRIDE = KERNEL_SIZE gives windows which do not overlap.
+// Tool Versions:   2v0
+// Processing:      The rising edge of DO_CALC starts a run, one value per cycle is read, one adder. Handshake (DATA_VALID, MOD_RDY, NEXT_RDY, abort with EN low) see README.
+//                  Cycles: NUM_CHANNELS * NUM_WINDOWS * KERNEL_SIZE.
 // Dependencies:    None
 //
 // State: 	        Not tested!
 // Improvements:    None
-// Data ordering:   Element 0 is placed at the MSB (same as in LINEAR_ARRAY and CONV1D).
-//                  A = [NUM_CHANNELS][NUM_INPUTS], Q = [NUM_CHANNELS][(NUM_INPUTS-KERNEL_SIZE)/STRIDE+1]
-//
-// Parameters:      BITWIDTH_IN     --> Bitwidth of input data
-//                  BITWIDTH_OUT    --> Bitwidth of output data
+// Data ordering:   Element 0 is placed at the MSB (same as in LINEAR_ARRAY and CONV1D), so the address a of the
+//                  read ports is the element N-1-a of the software layer (N inputs or outputs). Input and output
+//                  are [NUM_CHANNELS][NUM_INPUTS] and [NUM_CHANNELS][NUM_WINDOWS], channel by channel.
+// Data ports:      ADR_IN          --> (out) address of the input value, $clog2(NUM_CHANNELS*NUM_INPUTS + 1) bits wide
+//                  DATA_IN         --> (in) input value of the address, combinational read, valid in the cycle of
+//                                      the address
+//                  ADR_OUT         --> (in) NUM_RD addresses of results, $clog2(NUM_CHANNELS*NUM_WINDOWS + 1) bits each
+//                  DATA_OUT        --> (out) NUM_RD results, combinational read, valid with DATA_VALID
+// Parameters:      BITWIDTH        --> Bitwidth of input and output data
 //                  NUM_INPUTS      --> Sequence length per channel
 //                  NUM_CHANNELS    --> Number of channels
-//                  KERNEL_SIZE     --> Size of the pooling window (<= NUM_INPUTS)
+//                  KERNEL_SIZE     --> Size of the pooling window (<= NUM_INPUTS, power of two (the average is a shift, rounded down))
 //                  STRIDE          --> Step between two windows (>= 1)
-//                  Z_X             --> Zero point of input data (FxP: 0)
-//                  Z_Y             --> Zero point of output data (FxP: 0)
-//                  M_Q             --> Unsigned multiplier of the scale (>= 0)
-//                  M_Q_SHIFT       --> Right shift of the scale (>= 0)
+//                  NUM_RD          --> Number of results which are read per cycle with ADR_OUT (= NUM_MULT of the
+//                                      layer behind, or the number of words which are read from the network)
 //////////////////////////////////////////////////////////////////////////////////
 
-
 module AVGPOOLING1D#(
-    parameter integer BITWIDTH_IN = 8,
-    parameter integer BITWIDTH_OUT = 8,
+    parameter integer BITWIDTH = 8,
     parameter integer NUM_INPUTS = 4,
     parameter integer NUM_CHANNELS = 1,
-    parameter integer KERNEL_SIZE = 4,
-    parameter integer STRIDE = 4,
-    parameter integer Z_X = 0,
-    parameter integer Z_Y = 0,
-    parameter integer M_Q = 1,
-    parameter integer M_Q_SHIFT = 2
+    parameter integer KERNEL_SIZE = 2,
+    parameter integer STRIDE = 2,
+    parameter integer NUM_RD = 1
 )(
-    input wire signed [NUM_CHANNELS*NUM_INPUTS*BITWIDTH_IN-1:0] A,
-    output wire signed [NUM_CHANNELS*((NUM_INPUTS-KERNEL_SIZE)/STRIDE+1)*BITWIDTH_OUT-1:0] Q
+    input wire CLK_SYS,
+    input wire RSTN,
+    input wire EN,
+    input wire DO_CALC,
+    output wire MOD_RDY,
+    input wire NEXT_RDY,
+    output wire [$clog2(NUM_CHANNELS*NUM_INPUTS + 1)-1:0] ADR_IN,
+    input wire signed [BITWIDTH-1:0] DATA_IN,
+    input wire [NUM_RD*$clog2(NUM_CHANNELS*((NUM_INPUTS-KERNEL_SIZE)/STRIDE+1) + 1)-1:0] ADR_OUT,
+    output wire [NUM_RD*BITWIDTH-1:0] DATA_OUT,
+    output wire DATA_VALID
 );
-
     localparam integer NUM_WINDOWS = (NUM_INPUTS - KERNEL_SIZE) / STRIDE + 1;
-    localparam integer LAST_IN = NUM_CHANNELS*NUM_INPUTS - 1;
-    localparam integer LAST_OUT = NUM_CHANNELS*NUM_WINDOWS - 1;
-    // Sum of KERNEL_SIZE values of (x - Z_X), each needs BITWIDTH_IN+1 bits
-    localparam integer ACC_WIDTH = BITWIDTH_IN + 1 + $clog2(KERNEL_SIZE);
-    // Signed width of the positive multiplier: bit length of M_Q plus sign bit
-    localparam integer MQ_WIDTH = $clog2(M_Q + 1) + 1;
-    localparam integer PROD_WIDTH = ACC_WIDTH + MQ_WIDTH;
-    // One additional bit for adding the (BITWIDTH_OUT-bit) output zero point
-    localparam integer OUT_WIDTH = ((PROD_WIDTH > BITWIDTH_OUT) ? PROD_WIDTH : BITWIDTH_OUT) + 2;
+    localparam integer SIZE_OUTPUT = NUM_CHANNELS * NUM_WINDOWS;
+    localparam integer SKIP = (NUM_INPUTS - KERNEL_SIZE) % STRIDE;
+    localparam integer BITS_ADR = $clog2(NUM_CHANNELS*NUM_INPUTS + 1);
+    localparam integer BITS_OUT = $clog2(SIZE_OUTPUT + 1);
+    localparam integer BITS_K = (KERNEL_SIZE > 1) ? $clog2(KERNEL_SIZE) : 1;
+    localparam integer BITS_WIN = (NUM_WINDOWS > 1) ? $clog2(NUM_WINDOWS) : 1;
+    localparam integer SHIFT = (KERNEL_SIZE > 1) ? $clog2(KERNEL_SIZE) : 0;
+    localparam integer ACC_WIDTH = BITWIDTH + SHIFT;
 
-    localparam signed [OUT_WIDTH-1:0] SAT_MAX = {{(OUT_WIDTH-BITWIDTH_OUT+1){1'b0}}, {(BITWIDTH_OUT-1){1'b1}}};
-    localparam signed [OUT_WIDTH-1:0] SAT_MIN = ~SAT_MAX;
+    reg busy, done, do_calc_dly;
+    reg [BITS_K-1:0] cnt_k;
+    reg [BITS_WIN-1:0] cnt_win;
+    reg [BITS_OUT-1:0] cnt_out;
+    reg [BITS_ADR-1:0] ch_base, win_base;
+    reg signed [ACC_WIDTH-1:0] acc;
+    reg signed [BITWIDTH-1:0] result [0:SIZE_OUTPUT-1];
+    wire start_req, ready, start, last_k, last_win, last_out;
+    wire signed [ACC_WIDTH-1:0] acc_next;
+    wire signed [BITWIDTH-1:0] pooled;
 
-    wire signed [ACC_WIDTH-1:0] sum_offset;
-    wire signed [MQ_WIDTH-1:0] scale;
-    wire signed [BITWIDTH_OUT-1:0] zero_out;
-    assign sum_offset = KERNEL_SIZE * Z_X;
-    assign scale = M_Q;
-    assign zero_out = Z_Y;
+    assign start_req = EN && DO_CALC && !do_calc_dly;
+    assign ready = !busy && NEXT_RDY;
+    assign start = start_req && ready;
+    assign MOD_RDY = ready && !start_req;
+    assign DATA_VALID = EN && done;
+    assign ADR_IN = win_base + cnt_k;
+    assign last_k = (cnt_k == KERNEL_SIZE - 1);
+    assign last_win = (cnt_win == NUM_WINDOWS - 1);
+    assign last_out = (cnt_out == SIZE_OUTPUT - 1);
+    assign acc_next = ((cnt_k == 'd0) ? 'sd0 : acc) + DATA_IN;
+    assign pooled = acc_next >>> SHIFT;
 
-    genvar c, w, k;
-    for(c = 0; c < NUM_CHANNELS; c = c + 1) begin : gen_channel
-        for(w = 0; w < NUM_WINDOWS; w = w + 1) begin : gen_window
-            // --- Accumulation over the window
-            wire signed [ACC_WIDTH-1:0] acc [0:KERNEL_SIZE-1];
-            wire signed [BITWIDTH_IN-1:0] first;
-            assign first = A[(LAST_IN - (c*NUM_INPUTS + w*STRIDE))*BITWIDTH_IN+:BITWIDTH_IN];
-            assign acc[0] = first;
+    genvar rd;
+    generate
+        for (rd = 0; rd < NUM_RD; rd = rd + 1) begin : g_rd
+            wire [BITS_OUT-1:0] adr;
+            assign adr = ADR_OUT[rd*BITS_OUT +: BITS_OUT];
+            assign DATA_OUT[rd*BITWIDTH +: BITWIDTH] = (adr < SIZE_OUTPUT) ? result[adr] : 'sd0;
+        end
+    endgenerate
 
-            for(k = 1; k < KERNEL_SIZE; k = k + 1) begin : gen_sum
-                wire signed [BITWIDTH_IN-1:0] val;
-                assign val = A[(LAST_IN - (c*NUM_INPUTS + w*STRIDE + k))*BITWIDTH_IN+:BITWIDTH_IN];
-                assign acc[k] = acc[k-1] + val;
+    always@(posedge CLK_SYS) begin
+        if(~RSTN) begin
+            busy <= 1'b0;
+            done <= 1'b0;
+            do_calc_dly <= 1'b0;
+            cnt_k <= 'd0;
+            cnt_win <= 'd0;
+            cnt_out <= 'd0;
+            ch_base <= 'd0;
+            win_base <= SKIP;
+            acc <= 'sd0;
+        end else begin
+            do_calc_dly <= (EN) ? DO_CALC : do_calc_dly;
+            if(busy) begin
+                if(EN) begin
+                    acc <= acc_next;
+                    if(last_k) begin
+                        result[cnt_out] <= pooled;
+                        cnt_k <= 'd0;
+                        cnt_out <= (last_out) ? 'd0 : cnt_out + 'd1;
+                        busy <= !last_out;
+                        done <= last_out;
+                        if(last_win) begin
+                            cnt_win <= 'd0;
+                            ch_base <= (last_out) ? 'd0 : ch_base + NUM_INPUTS;
+                            win_base <= (last_out) ? SKIP : ch_base + NUM_INPUTS + SKIP;
+                        end else begin
+                            cnt_win <= cnt_win + 'd1;
+                            win_base <= win_base + STRIDE;
+                        end
+                    end else begin
+                        cnt_k <= cnt_k + 'd1;
+                    end
+                end else begin
+                    busy <= 1'b0;
+                    cnt_k <= 'd0;
+                    cnt_win <= 'd0;
+                    cnt_out <= 'd0;
+                    ch_base <= 'd0;
+                    win_base <= SKIP;
+                end
+            end else if(start) begin
+                busy <= 1'b1;
+                done <= 1'b0;
             end
-
-            // --- Requantization: the arithmetic shift rounds towards minus infinity
-            wire signed [ACC_WIDTH-1:0] diff;
-            wire signed [PROD_WIDTH-1:0] product, quotient;
-            assign diff = acc[KERNEL_SIZE-1] - sum_offset;
-            assign product = diff * scale;
-            assign quotient = product >>> M_Q_SHIFT;
-
-            // --- Adding the output zero point and clamping
-            wire signed [OUT_WIDTH-1:0] shifted;
-            assign shifted = quotient + zero_out;
-            assign Q[(LAST_OUT - (c*NUM_WINDOWS + w))*BITWIDTH_OUT+:BITWIDTH_OUT] =
-                (shifted > SAT_MAX) ? SAT_MAX[BITWIDTH_OUT-1:0] :
-                ((shifted < SAT_MIN) ? SAT_MIN[BITWIDTH_OUT-1:0] : shifted[BITWIDTH_OUT-1:0]);
         end
     end
 endmodule

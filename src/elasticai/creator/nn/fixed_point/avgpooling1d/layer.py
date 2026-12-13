@@ -19,7 +19,8 @@ class AvgPooling1d(DesignCreatorModule, AvgPool1dBase):
         The average is rounded down (floor) to the fixed-point format, which is
         also the format of the inputs. Values which do not fill a window are
         ignored. The sequence length and the number of channels are taken from the
-        first forward pass.
+        first forward pass. The hardware only supports window sizes which are a
+        power of two, as it averages with a shift.
 
         :param total_bits:      Total number of bits
         :param frac_bits:       Number of fraction bits
