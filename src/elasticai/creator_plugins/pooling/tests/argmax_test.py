@@ -1,13 +1,17 @@
+from importlib.resources import files
+from pathlib import Path
 from random import Random
 
 import cocotb
 import pytest
-from cocotb.triggers import Timer
+from cocotb.clock import Clock
+from cocotb.triggers import ClockCycles, FallingEdge
 from torch import argmax, tensor
 
 from elasticai.creator.arithmetic import FxpParams
 from elasticai.creator.nn.fixed_point import ArgMax
 from elasticai.creator.testing import CocotbTestFixture, eai_testbench
+from elasticai.creator.testing.vector_wrapper import add_vector_input_wrapper
 from elasticai.creator_plugins import pooling
 from elasticai.creator_plugins.pooling.utils import load_and_plugin
 
@@ -62,15 +66,39 @@ async def check_transfer_function(
     expected: list,
     **_,  # the fixture also passes the pytest parameters
 ):
-    assert len(dut.A) == width_in * len(stimuli[0])
-    assert len(dut.Q) == width_out * len(expected[0])
+    num_inputs = len(stimuli[0])
+    assert len(dut.VEC_IN) == width_in * num_inputs
+    assert len(dut.DATA_OUT) == width_out * len(expected[0])
+
+    dut.CLK_SYS.value = 0
+    dut.RSTN.value = 0
+    dut.EN.value = 0
+    dut.DO_CALC.value = 0
+    dut.NEXT_RDY.value = 1
+    dut.VEC_IN.value = 0
+    cocotb.start_soon(Clock(dut.CLK_SYS, 2, unit="ns").start())
+    await ClockCycles(dut.CLK_SYS, 4)
+    dut.RSTN.value = 1
+    await ClockCycles(dut.CLK_SYS, 2)
+    dut.EN.value = 1
+    await ClockCycles(dut.CLK_SYS, 4)
+    assert dut.DATA_VALID.value == 0, "no valid result before the first run"
 
     for sample, check in zip(stimuli, expected, strict=True):
-        dut.A.value = pack(sample, width_in)
-        await Timer(2, unit="step")
+        dut.VEC_IN.value = pack(sample, width_in)
+        dut.DO_CALC.value = 1
+        await ClockCycles(dut.CLK_SYS, 2)
+        dut.DO_CALC.value = 0
+
+        await FallingEdge(dut.CLK_SYS)
+        num_clocks = 1
+        while dut.DATA_VALID.value != 1 and num_clocks <= num_inputs + 8:
+            await FallingEdge(dut.CLK_SYS)
+            num_clocks += 1
+        assert num_clocks == num_inputs, f"input: {sample}"
         # int() also works for a 1-bit output, which has no to_unsigned()
-        result = [int(dut.Q.value)]
-        assert result == check, f"input: {sample}"
+        assert [int(dut.DATA_OUT.value)] == check, f"input: {sample}"
+        await ClockCycles(dut.CLK_SYS, 2)
 
 
 def _write_testdata(
@@ -94,6 +122,9 @@ def _run_template(fixture: CocotbTestFixture) -> None:
     fixture.set_top_module_name("ARGMAX")
     fixture.clear_srcs()
     fixture.add_srcs_from_package(pooling, "verilog/argmax.v")
+    add_vector_input_wrapper(
+        fixture, "ARGMAX", files=[Path(str(files(pooling))) / "verilog/argmax.v"]
+    )
     fixture.run(params={}, defines={})
 
 
@@ -101,6 +132,7 @@ def _run_generated(fixture: CocotbTestFixture, id: str) -> None:
     fixture.set_top_module_name(f"ARGMAX_{id}")
     fixture.clear_srcs()
     fixture.add_srcs_from_artifact_dir("verilog/*.v")
+    add_vector_input_wrapper(fixture, f"ARGMAX_{id}")
     # No parameters are passed: the generated module must have them built in
     fixture.run(params={}, defines={})
 
@@ -130,9 +162,9 @@ def test_build(
         type="argmax",
         id=id,
         params={
-            "BITWIDTH_IN": bitwidth_in,
+            "BITWIDTH": bitwidth_in,
             "BITWIDTH_OUT": bitwidth_out,
-            "NUM_INPUTS": num_inputs,
+            "SIZE_INPUT": num_inputs,
         },
         packages=["pooling"],
         path2save=cocotb_test_fixture.get_artifact_dir() / "verilog",

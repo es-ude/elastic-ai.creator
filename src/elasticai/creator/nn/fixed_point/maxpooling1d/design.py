@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 from elasticai.creator.file_generation.savable import Path as SavablePath
 from elasticai.creator.vhdl.auto_wire_protocols.port_definitions import create_port
@@ -37,6 +38,20 @@ class MaxPooling1d(Design):
     def port(self) -> Port:
         return create_port(x_width=self._total_bits, y_width=self._total_bits)
 
+    def pooling_for(self, conv: Any) -> tuple[int, int, int] | None:
+        """Mode, window size and step, if the Verilog convolution `conv` can do this pooling.
+
+        The convolution pools while it computes. That needs the same bit width, the
+        number of channels and the length of the output of the convolution.
+        """
+        if (
+            self._total_bits != conv.total_bits
+            or self._num_channels != conv.out_channels
+            or self._in_features != conv.output_signal_length
+        ):
+            return None
+        return 1, self._kernel_size, self._stride
+
     def save_to(self, destination: SavablePath | Path, take_vhdl: bool = True) -> None:
         if take_vhdl:
             raise NotImplementedError("MaxPooling1d is only available in Verilog")
@@ -46,8 +61,7 @@ class MaxPooling1d(Design):
             type="maxpooling1d",
             id=self.name,
             params={
-                "BITWIDTH_IN": self._total_bits,
-                "BITWIDTH_OUT": self._total_bits,
+                "BITWIDTH": self._total_bits,
                 "NUM_INPUTS": self._in_features,
                 "NUM_CHANNELS": self._num_channels,
                 "KERNEL_SIZE": self._kernel_size,

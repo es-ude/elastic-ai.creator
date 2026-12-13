@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 from elasticai.creator.file_generation.savable import Path as SavablePath
 from elasticai.creator.vhdl.auto_wire_protocols.port_definitions import create_port
@@ -21,35 +22,12 @@ class AvgPooling1d(Design):
         self._in_features = in_features
         self._num_channels = num_channels
         self._kernel_size = in_features if kernel_size is None else kernel_size
+        if self._kernel_size & (self._kernel_size - 1) != 0:
+            raise NotImplementedError(
+                "The hardware needs a window size which is a power of two, "
+                f"got {self._kernel_size}"
+            )
         self._stride = self._kernel_size if stride is None else stride
-
-    def get_scaling(self) -> dict[str, int]:
-        """Parameters for which the hardware computes the exact floor of the average.
-
-        For a window size of 2^k a shift by k is exact. For other sizes
-        the zero points move all values into the non-negative range, where the
-        rounded up factor M_Q = ceil(2^shift / in_features) gives exact results
-        for all sums up to the largest one, if the rounding error
-        e = M_Q * kernel_size - 2^shift fulfills e * largest_sum < 2^shift.
-        The smallest such shift is taken, as it also gives the smallest M_Q.
-        """
-        length = self._kernel_size
-        if length & (length - 1) == 0:
-            return {"Z_X": 0, "Z_Y": 0, "M_Q": 1, "M_Q_SHIFT": length.bit_length() - 1}
-        minimum = -(2 ** (self._total_bits - 1))
-        largest_sum = length * (2**self._total_bits - 1)
-        shift = 0
-        while True:
-            factor = -(-(2**shift) // length)
-            if (factor * length - 2**shift) * largest_sum < 2**shift:
-                break
-            shift += 1
-        return {
-            "Z_X": minimum,
-            "Z_Y": minimum,
-            "M_Q": factor,
-            "M_Q_SHIFT": shift,
-        }
 
     @property
     def in_feature_num(self) -> int:
@@ -65,6 +43,20 @@ class AvgPooling1d(Design):
     def port(self) -> Port:
         return create_port(x_width=self._total_bits, y_width=self._total_bits)
 
+    def pooling_for(self, conv: Any) -> tuple[int, int, int] | None:
+        """Mode, window size and step, if the Verilog convolution `conv` can do this pooling.
+
+        The convolution pools while it computes. That needs the same bit width, the
+        number of channels and the length of the output of the convolution.
+        """
+        if (
+            self._total_bits != conv.total_bits
+            or self._num_channels != conv.out_channels
+            or self._in_features != conv.output_signal_length
+        ):
+            return None
+        return 2, self._kernel_size, self._stride
+
     def save_to(self, destination: SavablePath | Path, take_vhdl: bool = True) -> None:
         if take_vhdl:
             raise NotImplementedError("AvgPooling1d is only available in Verilog")
@@ -74,14 +66,12 @@ class AvgPooling1d(Design):
             type="avgpooling1d",
             id=self.name,
             params={
-                "BITWIDTH_IN": self._total_bits,
-                "BITWIDTH_OUT": self._total_bits,
+                "BITWIDTH": self._total_bits,
                 "NUM_INPUTS": self._in_features,
                 "NUM_CHANNELS": self._num_channels,
                 "KERNEL_SIZE": self._kernel_size,
                 "STRIDE": self._stride,
-            }
-            | self.get_scaling(),
+            },
             packages=["pooling"],
             path2save=destination,
         )

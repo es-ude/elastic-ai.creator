@@ -37,9 +37,9 @@ class ArgMax(Design):
             type="argmax",
             id=self.name,
             params={
-                "BITWIDTH_IN": self._total_bits,
+                "BITWIDTH": self._total_bits,
                 "BITWIDTH_OUT": self.index_bits,
-                "NUM_INPUTS": self._in_features,
+                "SIZE_INPUT": self._in_features,
             },
             packages=["pooling"],
             path2save=destination,
