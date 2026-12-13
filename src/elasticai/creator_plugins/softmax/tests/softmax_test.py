@@ -1,3 +1,6 @@
+from importlib.resources import files
+from pathlib import Path
+
 import cocotb
 import numpy as np
 import pytest
@@ -9,6 +12,7 @@ from cocotb.utils import get_sim_time
 
 from elasticai.creator.nn.fixed_point import Softmax
 from elasticai.creator.testing import CocotbTestFixture, eai_testbench
+from elasticai.creator.testing.vector_wrapper import add_vector_input_wrapper
 from elasticai.creator_plugins import multipliers, softmax
 from elasticai.creator_plugins.softmax.src.softmax import (
     computation_cycles,
@@ -73,7 +77,7 @@ async def softmax_tb(
     dut.EN.value = 0
     dut.DO_CALC.value = 0
     dut.NEXT_RDY.value = 1
-    dut.DATA_IN.value = 0
+    dut.VEC_IN.value = 0
     cocotb.start_soon(Clock(dut.CLK_SYS, PERIOD_NS, unit="ns").start())
     await ClockCycles(dut.CLK_SYS, 4)
     for idx in range(8):
@@ -101,7 +105,7 @@ async def softmax_tb(
     await ClockCycles(dut.CLK_SYS, 2)
 
     await FallingEdge(dut.CLK_SYS)
-    dut.DATA_IN.value = LogicArray(pack(data_in[0], bitwidth_in))
+    dut.VEC_IN.value = LogicArray(pack(data_in[0], bitwidth_in))
     dut.DO_CALC.value = 1
     await FallingEdge(dut.MOD_RDY)
     await ClockCycles(dut.CLK_SYS, 3)
@@ -122,7 +126,7 @@ async def softmax_tb(
         hold_do_calc = number == len(data_in) - 1
 
         await FallingEdge(dut.CLK_SYS)
-        dut.DATA_IN.value = LogicArray(pack(data, bitwidth_in))
+        dut.VEC_IN.value = LogicArray(pack(data, bitwidth_in))
         dut.DO_CALC.value = 1
         start = get_sim_time(unit="ns")
         if not hold_do_calc:
@@ -156,7 +160,7 @@ async def softmax_tb(
     await FallingEdge(dut.CLK_SYS)
     dut.DO_CALC.value = 0
     await FallingEdge(dut.CLK_SYS)
-    dut.DATA_IN.value = LogicArray(pack(data_in[0], bitwidth_in))
+    dut.VEC_IN.value = LogicArray(pack(data_in[0], bitwidth_in))
     dut.DO_CALC.value = 1
     await FallingEdge(dut.CLK_SYS)
     dut.EN.value = 0
@@ -217,11 +221,15 @@ def test_template(cocotb_test_fixture: CocotbTestFixture) -> None:
             "cycles": computation_cycles(num_inputs, num_rows),
         }
     )
-    cocotb_test_fixture.set_top_module_name("SOFTMAX")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_package(softmax, "verilog/softmax.v")
     cocotb_test_fixture.add_srcs_from_package(
         multipliers, "verilog/mult_dsp_unsigned.v"
+    )
+    add_vector_input_wrapper(
+        cocotb_test_fixture,
+        "SOFTMAX",
+        files=[Path(str(files(softmax))) / "verilog/softmax.v"],
     )
     cocotb_test_fixture.run(params={}, defines={})
 
@@ -290,9 +298,9 @@ def build_and_run(
             "cycles": computation_cycles(num_inputs, num_rows),
         }
     )
-    fixture.set_top_module_name("SOFTMAX_0")
     fixture.clear_srcs()
     fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+    add_vector_input_wrapper(fixture, "SOFTMAX_0")
     fixture.run(params={}, defines={})
 
 
@@ -414,7 +422,7 @@ def test_codesign(
             "cycles": computation_cycles(in_features, num_rows),
         }
     )
-    cocotb_test_fixture.set_top_module_name("SOFTMAX_1")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+    add_vector_input_wrapper(cocotb_test_fixture, "SOFTMAX_1")
     cocotb_test_fixture.run(params={}, defines={})

@@ -3,29 +3,14 @@
 // Engineer:        AE
 //
 // Create Date:     02.12.2026, 08:25:49
-// Last Change:     04.12.2026, 13:02:05
+// Last Change:     13.12.2026, 11:30:00
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Softmax with precomputed tables, without divider (only inference)
 // Target Devices:  ASIC / FPGA
-// Tool Versions:   1v3
-// Processing:      The rising edge of DO_CALC starts a run. The rows are processed one
-//                  after the other. For each row with the maximum m:
-//                  e_i = LUT_EXP[m - x_i] (0 beyond the table), S = sum(e_i)
-//                  p   = position of the leading one of S
-//                  r   = LUT_RECIP[RECIP_ADDR bits of S below its leading one]
-//                  y_i = saturate(floor(e_i * r / 2^(SHIFT + p)) + Z_Y)
-//                  Both tables are precomputed, LUT_RECIP holds the reciprocal of the
-//                  normalized sum 1.f. NUM_INPUTS cycles for the maximum, NUM_INPUTS
-//                  cycles for S, one cycle for the look-up of r and NUM_INPUTS cycles
-//                  for the outputs with one multiplier MULT_UNSIGNED. A run takes
-//                  NUM_ROWS * (3 * NUM_INPUTS + 1) cycles. The input data is read
-//                  directly from DATA_IN, which has to be stable during a run.
-//                  DATA_VALID is low while EN is low. EN low during a run aborts it,
-//                  DATA_VALID stays low until the next complete run.
-//                  After reset, DATA_VALID stays low until the first complete run.
-//                  NEXT_RDY is the MOD_RDY of the following layer. MOD_RDY is only high if this layer
-//                  and all following layers are ready, so the layers are chained without logic in between.
-//                  DO_CALC must not depend combinationally on MOD_RDY.
+// Tool Versions:   1v4
+// Processing:      The rising edge of DO_CALC starts a run, the rows are processed one after the other: e_i = LUT_EXP[m - x_i], S = sum(e_i),
+//                  p = leading one of S, r = LUT_RECIP[bits of S below p], y_i = saturate(e_i * r / 2^(SHIFT + p) + Z_Y).
+//                  Cycles: NUM_ROWS * (3 * NUM_INPUTS + 6). Handshake (DATA_VALID, MOD_RDY, NEXT_RDY, abort with EN low) see README.
 // Dependencies:    MULT_UNSIGNED with BITWIDTH = max(BITS_EXP, BITS_RECIP) from the
 //                  multipliers plugin (DSP or LUT, the LUT version needs ADDER_FULL
 //                  and ADDER_HALF)
@@ -34,9 +19,14 @@
 // Improvements:    None
 //
 // Data ordering:   Element 0 is placed at the MSB (same as in LINEAR_ARRAY and CONV1D).
-//                  Index i = row * NUM_INPUTS + idx is at the bits
-//                  [(NUM_VALUES-1-i)*BITWIDTH +: BITWIDTH], rows as in torch.flatten.
+//                  Index i = row * NUM_INPUTS + idx is the value at the address NUM_VALUES-1-i, rows as in torch.flatten.
 //                  LUT_EXP and LUT_RECIP: entry 0 at the LSB
+//
+// Data ports:      ADR_IN          --> (out) address of the input value, $clog2(NUM_ROWS * NUM_INPUTS + 1) bits (one value per cycle)
+//                  DATA_IN         --> (in) the input value of ADR_IN, combinational read
+//                  ADR_OUT         --> (in) NUM_RD addresses of results, each $clog2(NUM_ROWS * NUM_INPUTS + 1) bits
+//                  DATA_OUT        --> (out) NUM_RD results of the addresses, combinational read, valid with DATA_VALID. With
+//                                      NUM_RD = NUM_ROWS * NUM_INPUTS and ADR_OUT[k] = k it is the vector of all results
 //
 // Parameters:      BITWIDTH_IN     --> Bitwidth of input data (signed)
 //                  BITWIDTH_OUT    --> Bitwidth of output data (signed)
@@ -47,6 +37,7 @@
 //                  RECIP_ADDR      --> Address bits of LUT_RECIP (2^RECIP_ADDR entries)
 //                  SHIFT           --> Right shift of e * r, in addition to p
 //                  Z_Y             --> Offset added to the result (zero point of the output)
+//                  NUM_RD          --> Number of results which are read per cycle with ADR_OUT
 // Localparams:     NUM_LUT         --> Number of entries in LUT_EXP
 //                  LUT_EXP         --> Table e(u) of the exponential function over the
 //                                      distance u = max - x, LUT_EXP[0] > 0
@@ -63,7 +54,8 @@ module SOFTMAX#(
     parameter integer BITS_RECIP = 7,
     parameter integer RECIP_ADDR = 4,
     parameter integer SHIFT = 4,
-    parameter integer Z_Y = 0
+    parameter integer Z_Y = 0,
+    parameter integer NUM_RD = 1
 )(
     input wire CLK_SYS,
     input wire RSTN,
@@ -71,8 +63,10 @@ module SOFTMAX#(
     input wire DO_CALC,
     output wire MOD_RDY,
     input wire NEXT_RDY,
-    input wire signed [NUM_ROWS*NUM_INPUTS*BITWIDTH_IN-1:0] DATA_IN,
-    output reg signed [NUM_ROWS*NUM_INPUTS*BITWIDTH_OUT-1:0] DATA_OUT,
+    output wire [$clog2(NUM_ROWS*NUM_INPUTS + 1)-1:0] ADR_IN,
+    input wire signed [BITWIDTH_IN-1:0] DATA_IN,
+    input wire [NUM_RD*$clog2(NUM_ROWS*NUM_INPUTS + 1)-1:0] ADR_OUT,
+    output wire signed [NUM_RD*BITWIDTH_OUT-1:0] DATA_OUT,
     output wire DATA_VALID
 );
     localparam integer NUM_LUT = 14;
@@ -84,9 +78,10 @@ module SOFTMAX#(
     localparam integer MULT_W = (BITS_EXP > BITS_RECIP) ? BITS_EXP : BITS_RECIP;
     localparam integer BITS_Y = ((2*MULT_W > BITWIDTH_OUT) ? 2*MULT_W : BITWIDTH_OUT) + 2;
     localparam integer BITS_LEAD = (SUM_W > 1) ? $clog2(SUM_W) : 1;
-    localparam integer BITS_IDX = (NUM_INPUTS > 1) ? $clog2(NUM_INPUTS) : 1;
+    localparam integer BITS_IDX = $clog2(NUM_INPUTS + 3);
     localparam integer BITS_ROW = (NUM_ROWS > 1) ? $clog2(NUM_ROWS) : 1;
     localparam integer BITS_SLOT = (NUM_VALUES > 1) ? $clog2(NUM_VALUES) : 1;
+    localparam integer BITS_ADR = $clog2(NUM_VALUES + 1);
     localparam integer Y_MAX = 2**(BITWIDTH_OUT-1) - 1;
     localparam integer Y_MIN = -(2**(BITWIDTH_OUT-1));
     localparam signed [BITWIDTH_IN-1:0] X_MIN = {1'b1, {(BITWIDTH_IN-1){1'b0}}};
@@ -97,7 +92,10 @@ module SOFTMAX#(
     reg [1:0] state;
     reg [BITS_IDX-1:0] cnt_idx;
     reg [BITS_ROW-1:0] cnt_row;
-    reg signed [BITWIDTH_IN-1:0] max_val;
+    reg signed [BITWIDTH_OUT-1:0] result [0:NUM_VALUES-1];
+    reg signed [BITWIDTH_IN-1:0] max_val, value_q;
+    reg [BITS_EXP-1:0] exp_q;
+    reg [2*MULT_W-1:0] prod_q;
     reg [SUM_W-1:0] sum;
     reg [BITS_LEAD-1:0] lead, lead_row;
     reg [BITS_RECIP-1:0] recip;
@@ -106,7 +104,8 @@ module SOFTMAX#(
     wire signed [BITWIDTH_IN-1:0] value;
     wire signed [BITWIDTH_IN:0] distance;
     wire [BITWIDTH_IN-1:0] lut_adr;
-    wire last_idx, last_row;
+    wire last_max, last_sum, last_wr, last_row, issue;
+    wire [BITS_SLOT-1:0] slot_wr;
     wire [BITS_EXP-1:0] exp_val;
     wire [SUM_W+RECIP_ADDR-1:0] sum_norm;
     wire [RECIP_ADDR-1:0] recip_adr;
@@ -119,12 +118,17 @@ module SOFTMAX#(
     assign DATA_VALID = EN && rdy_own && !is_aborted;
     assign start_ok = rdy_own && NEXT_RDY;
     assign MOD_RDY = start_ok && !calc_start && !(EN && DO_CALC && !calc_delay);
-    assign last_idx = (cnt_idx == NUM_INPUTS - 1);
+    assign last_max = (cnt_idx == NUM_INPUTS - 1);
+    assign last_sum = (cnt_idx == NUM_INPUTS + 1);
+    assign last_wr = (cnt_idx == NUM_INPUTS + 2);
+    assign issue = (cnt_idx < NUM_INPUTS);
     assign last_row = (cnt_row == NUM_ROWS - 1);
 
     assign slot = NUM_VALUES - 1 - (cnt_row * NUM_INPUTS + cnt_idx);
-    assign value = DATA_IN[slot*BITWIDTH_IN +: BITWIDTH_IN];
-    assign distance = max_val - value;
+    assign ADR_IN = slot;
+    assign value = DATA_IN;
+    assign slot_wr = NUM_VALUES - 1 - (cnt_row * NUM_INPUTS + cnt_idx - 3);
+    assign distance = max_val - value_q;
     assign lut_adr = distance[BITWIDTH_IN-1:0];
     assign exp_val = (lut_adr < NUM_LUT) ? LUT_EXP[lut_adr*BITS_EXP +: BITS_EXP] : 'd0;
 
@@ -137,9 +141,9 @@ module SOFTMAX#(
     assign sum_norm = {sum, {RECIP_ADDR{1'b0}}} << (SUM_W - 1 - lead);
     assign recip_adr = sum_norm[SUM_W+RECIP_ADDR-2 -: RECIP_ADDR];
 
-    assign mult_a = exp_val;
+    assign mult_a = exp_q;
     assign mult_b = recip;
-    assign y_full = $signed({2'b00, mult_q >> (SHIFT + lead_row)}) + Z_Y;
+    assign y_full = $signed({2'b00, prod_q >> (SHIFT + lead_row)}) + Z_Y;
     assign y_sat = (y_full > Y_MAX) ? Y_MAX : ((y_full < Y_MIN) ? Y_MIN : y_full[BITWIDTH_OUT-1:0]);
 
     MULT_UNSIGNED#(
@@ -149,6 +153,36 @@ module SOFTMAX#(
         .B(mult_b),
         .Q(mult_q)
     );
+
+    // --- Results: ADR_OUT reads them
+    integer idx_init;
+    initial begin
+        for (idx_init = 0; idx_init < NUM_VALUES; idx_init = idx_init + 1) begin
+            result[idx_init] = 'sd0;
+        end
+    end
+
+    genvar rd;
+    generate
+        for (rd = 0; rd < NUM_RD; rd = rd + 1) begin : g_rd
+            assign DATA_OUT[rd*BITWIDTH_OUT +: BITWIDTH_OUT] = result[ADR_OUT[rd*BITS_ADR +: BITS_ADR]];
+        end
+    endgenerate
+
+    // --- Pipeline: value (selection of the input), e_i (table), product (multiplier)
+    always@(posedge CLK_SYS) begin
+        if(~RSTN) begin
+            value_q <= 'sd0;
+            exp_q <= 'd0;
+            prod_q <= 'd0;
+        end else begin
+            if(issue) begin
+                value_q <= value;
+            end
+            exp_q <= exp_val;
+            prod_q <= mult_q;
+        end
+    end
 
     always@(posedge CLK_SYS) begin
         if(~RSTN) begin
@@ -163,7 +197,6 @@ module SOFTMAX#(
             sum <= 'd0;
             lead_row <= 'd0;
             recip <= 'd0;
-            DATA_OUT <= 'd0;
         end else begin
             calc_delay <= (EN) ? DO_CALC : calc_delay;
             calc_start <= EN && DO_CALC && !calc_delay && start_ok;
@@ -173,13 +206,15 @@ module SOFTMAX#(
                     S_MAX: begin
                         max_val <= (value > max_val) ? value : max_val;
                         sum <= 'd0;
-                        cnt_idx <= (last_idx) ? 'd0 : cnt_idx + 'd1;
-                        state <= (last_idx) ? S_SUM : S_MAX;
+                        cnt_idx <= (last_max) ? 'd0 : cnt_idx + 'd1;
+                        state <= (last_max) ? S_SUM : S_MAX;
                     end
                     S_SUM: begin
-                        sum <= sum + exp_val;
-                        cnt_idx <= (last_idx) ? 'd0 : cnt_idx + 'd1;
-                        state <= (last_idx) ? S_NORM : S_SUM;
+                        if(cnt_idx >= 2) begin
+                            sum <= sum + exp_q;
+                        end
+                        cnt_idx <= (last_sum) ? 'd0 : cnt_idx + 'd1;
+                        state <= (last_sum) ? S_NORM : S_SUM;
                     end
                     S_NORM: begin
                         lead_row <= lead;
@@ -187,9 +222,11 @@ module SOFTMAX#(
                         state <= S_WRITE;
                     end
                     S_WRITE: begin
-                        DATA_OUT[slot*BITWIDTH_OUT +: BITWIDTH_OUT] <= y_sat;
-                        cnt_idx <= (last_idx) ? 'd0 : cnt_idx + 'd1;
-                        if(last_idx) begin
+                        if(cnt_idx >= 3) begin
+                            result[slot_wr] <= y_sat;
+                        end
+                        cnt_idx <= (last_wr) ? 'd0 : cnt_idx + 'd1;
+                        if(last_wr) begin
                             state <= S_MAX;
                             max_val <= X_MIN;
                             cnt_row <= (last_row) ? 'd0 : cnt_row + 'd1;
