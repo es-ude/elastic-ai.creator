@@ -7,6 +7,7 @@ from cocotb.triggers import ClockCycles, FallingEdge
 
 from elasticai.creator.arithmetic import FxpArithmetic, FxpParams
 from elasticai.creator.testing import CocotbTestFixture, eai_testbench
+from elasticai.creator.testing.vector_wrapper import add_vector_input_wrapper
 from tests.system_tests.sequential.hardware_chain_test import (
     BITWIDTH,
     INPUT_SHAPE,
@@ -32,7 +33,7 @@ async def hardware_top_tb(
     dut.EN.value = 0
     dut.DO_CALC.value = 0
     dut.NEXT_RDY.value = 1
-    dut.DATA_IN.value = 0
+    dut.VEC_IN.value = 0
 
     cocotb.start_soon(Clock(dut.CLK_SYS, 2, unit="ns").start())
     await ClockCycles(dut.CLK_SYS, 4)
@@ -44,7 +45,7 @@ async def hardware_top_tb(
     assert dut.MOD_RDY.value == 1, "the network is ready after the reset"
 
     for sample, index in zip(data_in, expected, strict=True):
-        dut.DATA_IN.value = pack(sample, BITWIDTH)
+        dut.VEC_IN.value = pack(sample, BITWIDTH)
         dut.DO_CALC.value = 1
         await ClockCycles(dut.CLK_SYS, 2)
         dut.DO_CALC.value = 0
@@ -106,7 +107,7 @@ def test_codesign(
             "max_cycles": 2 * estimate_cycles(model),
         }
     )
-    cocotb_test_fixture.set_top_module_name("MY_NETWORK")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/**/*.v")
+    add_vector_input_wrapper(cocotb_test_fixture, "MY_NETWORK")
     cocotb_test_fixture.run(params={}, defines={})
