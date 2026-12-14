@@ -12,6 +12,7 @@ from elasticai.creator.nn.fixed_point.conv1d.layer.batch_normed_conv1d import (
     BatchNormedConv1d,
 )
 from elasticai.creator.testing import CocotbTestFixture
+from elasticai.creator.testing.vector_wrapper import add_vector_input_wrapper
 from elasticai.creator_plugins.conv1d.tests.conv1d_test import (
     computation_cycles,
     conv1d_tb,
@@ -114,7 +115,7 @@ def test_codesign(
             ),
         }
     )
-    cocotb_test_fixture.set_top_module_name("CONV1D_ARRAY_2")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+    add_vector_input_wrapper(cocotb_test_fixture, "CONV1D_ARRAY_2")
     cocotb_test_fixture.run(params={}, defines={})

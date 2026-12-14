@@ -3,35 +3,32 @@
 // Engineer:        AE
 //
 // Create Date:     28.11.2026, 19:18:28
-// Last Change:     07.12.2026, 08:40:00
+// Last Change:     14.12.2026, 14:59:47
 // Copied on: 	    §{date_copy_created}
 // Module Name:     1D convolution layer (only inference, no padding)
 // Target Devices:  FPGA
-// Tool Versions:   1v3
-// Processing:      The rising edge of DO_CALC starts a run. One MAC core computes all
-//                  output values one after the other: for each output channel the
-//                  L_OUT = (LENGTH - KERNEL_SIZE) / STRIDE + 1 positions. In every
-//                  cycle each multiplier reads its value directly from DATA_IN, the
-//                  input data is neither copied nor buffered. The read address of
-//                  each multiplier is a register that is advanced by constant steps.
-//                  DATA_IN has to be stable during a run. A run takes
-//                  CH_OUT * L_OUT * CH_IN * KERNEL_SIZE / NUM_MULT + 2 cycles.
-//                  DATA_VALID is low while EN is low. EN low during a run aborts
-//                  it, DATA_VALID stays low until the next complete run.
-//                  After reset, DATA_VALID stays low until the first complete run.
-//                  NEXT_RDY is the MOD_RDY of the following layer. MOD_RDY is only high if this layer
-//                  and all following layers are ready, so the layers are chained without logic in between.
-//                  DO_CALC must not depend combinationally on MOD_RDY.
-// Dependencies:    MAC core, multipliers (DSP, LUT)
+// Tool Versions:   1v4
+// Processing:      The rising edge of DO_CALC starts a run, one MAC core computes all values one after the other. Handshake (DATA_VALID, MOD_RDY, NEXT_RDY, abort with EN low) see README.
+//                  Cycles: CH_OUT * L_OUT * CH_IN * KERNEL_SIZE / NUM_MULT + 2.
+// Dependencies:    MAC core, two LUTROM_SINGLE modules (weights, bias), multipliers (DSP, LUT)
 //
 // State: 	        Not tested!
 // Improvements:    None
 //
 // Data ordering:   Element 0 is placed at the MSB (same as in LINEAR_ARRAY).
-//                  DATA_IN  = [CH_IN][LENGTH], channel by channel
-//                  DATA_OUT = [CH_OUT][L_OUT], channel by channel
-//                  WEIGHTS  = [CH_OUT][CH_IN][KERNEL_SIZE]
+//                  Input    = [CH_IN][LENGTH], channel by channel. Address a of ADR_IN is the element which is
+//                             at bits [a*BITWIDTH +: BITWIDTH] of a vector with element 0 at the MSB
+//                  DATA_OUT = [CH_OUT][(L_OUT - POOL_SIZE) / POOL_STEP + 1], channel by channel (POOL_MODE 0: L_OUT). The results are
+//                             stored in a register array, ADR_OUT/DATA_OUT read the array by address (one word of NUM_RD results per cycle).
+//                  WEIGHTS  = (content of the weights ROM) [CH_OUT][CH_IN][KERNEL_SIZE]
 //
+// Data ports:      ADR_IN          --> (out) NUM_MULT addresses of the input values, one per multiplier,
+//                                      each $clog2(CH_IN * LENGTH + 1) bits wide
+//                  DATA_IN         --> (in) NUM_MULT input values, the value of ADR_IN[k] in bits [k*BITWIDTH +: BITWIDTH],
+//                                      combinational read, valid in the cycle of the address
+//                  ADR_OUT         --> (in) NUM_RD addresses of results, each $clog2(results + 1) bits
+//                  DATA_OUT        --> (out) NUM_RD results of the addresses, combinational read, valid with DATA_VALID. With
+//                                      NUM_RD = results and ADR_OUT[k] = k it is the vector of all results (first result in bits [0 +: BITWIDTH])
 // Parameters:      BITWIDTH        --> Bitwidth of input data
 //                  LENGTH          --> Number of input values per input channel
 //                  CH_IN           --> Number of input channels
@@ -42,6 +39,14 @@
 //                                      CH_IN * KERNEL_SIZE has to be divisible by it
 //                  BITS_SCALE_BIAS --> Bits for left-shifting the input bias value (to apply FxP)
 //                  BITS_SCALE_DOUT --> Bits for right-shifting the output value (to apply FxP)
+//                  POOL_MODE       --> 0: no pooling, 1: maximum, 2: average (floor) over POOL_SIZE results
+//                  POOL_SIZE       --> Size of the pooling window (power of two for the average).
+//                  POOL_STEP       --> Step between two pooling windows (any value >= 1, equal to POOL_SIZE: no overlap,
+//                                      smaller: overlapping windows, larger: gaps between the windows).
+//                                      The results of one output channel are pooled while they are computed, the
+//                                      first (L_OUT - POOL_SIZE) % POOL_STEP results do not start a window and are ignored,
+//                                      as in MaxPooling1d/AvgPooling1d. The layer then provides CH_OUT * ((L_OUT - POOL_SIZE) / POOL_STEP + 1) results.
+//                  NUM_RD          --> Number of results which are read per cycle with ADR_OUT (= NUM_MULT of the layer behind, or the number of all results to get them as one vector)
 // Localparams:     BITS_OVERSIZE   --> Bits for oversizing the accumulator of the MAC, depends on the
 //                                      weights and bias (default: worst case)
 //////////////////////////////////////////////////////////////////////////////////
@@ -56,7 +61,11 @@ module CONV1D_ARRAY#(
     parameter integer STRIDE = 1,
     parameter integer NUM_MULT = 1,
     parameter integer BITS_SCALE_BIAS = 0,
-    parameter integer BITS_SCALE_DOUT = 0
+    parameter integer BITS_SCALE_DOUT = 0,
+    parameter integer POOL_MODE = 0,
+    parameter integer POOL_SIZE = 1,
+    parameter integer POOL_STEP = 1,
+    parameter integer NUM_RD = 1
 )(
     input wire CLK_SYS,
     input wire RSTN,
@@ -64,14 +73,30 @@ module CONV1D_ARRAY#(
     input wire DO_CALC,
     output wire MOD_RDY,
     input wire NEXT_RDY,
-    input wire signed [CH_IN*LENGTH*BITWIDTH-1:0] DATA_IN,
-    output reg signed [CH_OUT*((LENGTH-KERNEL_SIZE)/STRIDE+1)*BITWIDTH-1:0] DATA_OUT,
+    output wire [NUM_MULT*$clog2(CH_IN*LENGTH + 1)-1:0] ADR_IN,
+    input wire signed [NUM_MULT*BITWIDTH-1:0] DATA_IN,
+    input wire [NUM_RD*$clog2(CH_OUT*((((LENGTH-KERNEL_SIZE)/STRIDE+1) - ((POOL_MODE == 0) ? 1 : POOL_SIZE))/((POOL_MODE == 0) ? 1 : POOL_STEP) + 1) + 1)-1:0] ADR_OUT,
+    output wire signed [NUM_RD*BITWIDTH-1:0] DATA_OUT,
     output wire DATA_VALID
 );
     // --- Local parameters to set signals
     localparam integer L_OUT = (LENGTH - KERNEL_SIZE) / STRIDE + 1;
     localparam integer SIZE_WINDOW = CH_IN * KERNEL_SIZE;
-    localparam integer SIZE_OUTPUT = CH_OUT * L_OUT;
+    localparam integer POOL_WINDOW = (POOL_MODE == 0) ? 1 : POOL_SIZE;
+    localparam integer POOL_PHASES = (POOL_MODE == 0) ? 1 : POOL_STEP;
+    localparam integer NUM_POOLED = (L_OUT - POOL_WINDOW) / POOL_PHASES + 1;
+    localparam integer POOL_SKIP = (L_OUT - POOL_WINDOW) % POOL_PHASES;
+    localparam integer NUM_SLOTS = (POOL_WINDOW + POOL_PHASES - 1) / POOL_PHASES;
+    localparam integer BITS_PHASE = (POOL_PHASES > 1) ? $clog2(POOL_PHASES) : 1;
+    localparam integer BITS_SLOT = (NUM_SLOTS > 1) ? $clog2(NUM_SLOTS) : 1;
+    localparam integer SIZE_RESULT = CH_OUT * NUM_POOLED;
+    localparam integer POOL_SHIFT = (POOL_WINDOW > 1) ? $clog2(POOL_WINDOW) : 0;
+    localparam integer ACC_WIDTH = (POOL_MODE == 2) ? BITWIDTH + POOL_SHIFT : BITWIDTH;
+    localparam integer BITS_RES = (L_OUT > 1) ? $clog2(L_OUT) : 1;
+    localparam integer BITS_POOL = (POOL_WINDOW > 1) ? $clog2(POOL_WINDOW) : 1;
+    localparam integer BITS_WR = (SIZE_RESULT > 1) ? $clog2(SIZE_RESULT) : 1;
+    localparam integer BITS_ADR_PORT = $clog2(CH_IN * LENGTH + 1);
+    localparam integer BITS_RD_PORT = $clog2(SIZE_RESULT + 1);
     localparam integer NUM_GROUPS = SIZE_WINDOW / NUM_MULT;
     localparam integer FIRST_POS = LENGTH - KERNEL_SIZE - (L_OUT - 1) * STRIDE;
     localparam integer LAST_POS = LENGTH - KERNEL_SIZE;
@@ -84,9 +109,12 @@ module CONV1D_ARRAY#(
     // --- Accumulator oversizing, has to fit to BIAS and WEIGHTS
     localparam integer BITS_OVERSIZE = $clog2(SIZE_WINDOW + 1);
 
-    // --- Parameter ordering = BIAS: {n-1, ..., 0}, Weights: {w_(n-1), ... w_0}
-    localparam signed [CH_OUT*BITWIDTH-1:0] BIAS = { 8'sd3, 8'sd2, 8'sd1 };
-    localparam signed [CH_OUT*SIZE_WINDOW*BITWIDTH-1:0] WEIGHTS = { -8'sd12, 8'sd11, -8'sd10, 8'sd9, -8'sd8, 8'sd7, -8'sd6, 8'sd5, -8'sd4, 8'sd3, -8'sd2, 8'sd1 };
+    // --- Weights and bias are in two LUT ROMs (LUTROM_SINGLE as in LINEAR_ARRAY): the weights word-wise
+    //     (NUM_MULT values, address cnt_weight), the bias value-wise (address idx_bias)
+    localparam integer NUM_WEIGHTS = CH_OUT*SIZE_WINDOW;
+    localparam integer NUM_BIAS = CH_OUT;
+    localparam integer BITS_ROM_ADR = (NUM_WEIGHTS > 1) ? $clog2(NUM_WEIGHTS) : 1;
+    localparam integer BITS_BIAS_ADR = (NUM_BIAS > 1) ? $clog2(NUM_BIAS) : 1;
 
     // --- Internal signals
     reg calc_delay, calc_start;
@@ -101,7 +129,12 @@ module CONV1D_ARRAY#(
     wire stream, step_group, step_position;
     wire [NUM_MULT*BITWIDTH-1:0] mac_data, mac_weights;
     wire [BITWIDTH-1:0] mac_bias, mac_dout;
-    wire [SIZE_OUTPUT*BITWIDTH-1:0] data_out_next;
+    wire [BITS_ROM_ADR-1:0] rom_adr;
+    wire [BITS_BIAS_ADR-1:0] bias_adr;
+    wire [BITWIDTH-1:0] result_value;
+    reg signed [BITWIDTH-1:0] result [0:SIZE_RESULT-1];
+    reg [BITS_WR-1:0] wr_idx;
+    wire write_result;
 
     assign do_operation = EN && busy;
     assign last_group = (cnt_group == NUM_GROUPS - 1);
@@ -111,10 +144,34 @@ module CONV1D_ARRAY#(
     assign DATA_VALID = EN && rdy_own && !is_aborted;
     assign start_ok = rdy_own && NEXT_RDY;
     assign MOD_RDY = start_ok && !calc_start && !(EN && DO_CALC && !calc_delay);
-    assign mac_bias = BIAS[idx_bias*BITWIDTH +: BITWIDTH];
-    assign mac_weights = WEIGHTS[cnt_weight*NUM_MULT*BITWIDTH +: NUM_MULT*BITWIDTH];
+    assign rom_adr = cnt_weight;
+    assign bias_adr = idx_bias;
 
-    // --- Each multiplier reads its value of the window directly from DATA_IN
+    LUTROM_WEIGHTS#(
+        .BITWIDTH(BITWIDTH),
+        .ROMWIDTH(NUM_WEIGHTS),
+        .NUM_PARALLEL(NUM_MULT),
+        .ALIGNED(1)
+    ) WEIGHT_ROM (
+        .CLK_RAM(CLK_SYS),
+        .EN(1'b1),
+        .ADR(rom_adr),
+        .DOUT(mac_weights)
+    );
+
+    LUTROM_BIAS#(
+        .BITWIDTH(BITWIDTH),
+        .ROMWIDTH(NUM_BIAS),
+        .NUM_PARALLEL(1),
+        .ALIGNED(0)
+    ) BIAS_ROM (
+        .CLK_RAM(CLK_SYS),
+        .EN(1'b1),
+        .ADR(bias_adr),
+        .DOUT(mac_bias)
+    );
+
+    // --- Each multiplier reads its value of the window via ADR_IN / DATA_IN
     assign stream = do_operation && !flush;
     assign step_group = stream && !last_group;
     assign step_position = stream && last_group && !last_position;
@@ -135,7 +192,8 @@ module CONV1D_ARRAY#(
 
             assign kernel_sum = kernel_idx + KERNEL_STEP;
             assign kernel_wrap = (kernel_sum >= KERNEL_SIZE);
-            assign mac_data[lane*BITWIDTH +: BITWIDTH] = DATA_IN[address*BITWIDTH +: BITWIDTH];
+            assign ADR_IN[lane*BITS_ADR_PORT +: BITS_ADR_PORT] = address;
+            assign mac_data[lane*BITWIDTH +: BITWIDTH] = DATA_IN[lane*BITWIDTH +: BITWIDTH];
 
             always@(posedge CLK_SYS) begin
                 if(~RSTN) begin
@@ -155,12 +213,105 @@ module CONV1D_ARRAY#(
         end
     endgenerate
 
-    // --- Shifting the new result into the output (a single value has nothing to shift)
+    // --- Pooling of the results: POOL_MODE 0 none, 1 maximum, 2 average of the POOL_SIZE results of a window.
+    //     The windows start POOL_STEP results apart. If they overlap, up to NUM_SLOTS windows are open at the
+    //     same time, each in one slot (accumulator, position in the window). A new window uses the slots in turn.
     generate
-        if (SIZE_OUTPUT == 1) begin : g_single_output
-            assign data_out_next = mac_dout;
-        end else begin : g_shift_output
-            assign data_out_next = {mac_dout, DATA_OUT[BITWIDTH+:(SIZE_OUTPUT-1)*BITWIDTH]};
+        if (POOL_MODE == 0) begin : g_no_pool
+            assign write_result = sample_mac;
+            assign result_value = mac_dout;
+        end else begin : g_pool
+            reg [BITS_RES-1:0] res_pos;
+            reg [BITS_PHASE-1:0] phase;
+            reg [BITS_SLOT-1:0] next_slot;
+            wire res_take, new_window, channel_end;
+            wire signed [ACC_WIDTH-1:0] value;
+            wire [NUM_SLOTS-1:0] slot_end;
+            wire [BITWIDTH-1:0] merged [0:NUM_SLOTS];
+
+            assign res_take = EN && sample_mac && (res_pos >= POOL_SKIP);
+            assign new_window = (phase == 0);
+            assign channel_end = EN && sample_mac && (res_pos == L_OUT - 1);
+            assign value = $signed(mac_dout);
+            assign merged[0] = 'd0;
+            assign write_result = |slot_end;
+            assign result_value = merged[NUM_SLOTS];
+
+            genvar slot;
+            for (slot = 0; slot < NUM_SLOTS; slot = slot + 1) begin : g_slot
+                reg active;
+                reg [BITS_POOL-1:0] offset;
+                reg signed [ACC_WIDTH-1:0] acc;
+                wire starts, takes, is_end;
+                wire [BITS_POOL-1:0] offset_now;
+                wire signed [ACC_WIDTH-1:0] acc_next;
+                wire [BITWIDTH-1:0] pooled;
+
+                assign starts = new_window && (next_slot == slot);
+                assign takes = res_take && (active || starts);
+                assign offset_now = starts ? 'd0 : offset;
+                assign is_end = takes && (offset_now == POOL_WINDOW - 1);
+                assign acc_next = starts ? value :
+                                  ((POOL_MODE == 1) ? ((value > acc) ? value : acc) : (acc + value));
+                assign pooled = (POOL_MODE == 2) ? (acc_next >>> POOL_SHIFT) : acc_next;
+                assign slot_end[slot] = is_end;
+                assign merged[slot + 1] = merged[slot] | (is_end ? pooled : 'd0);
+
+                always@(posedge CLK_SYS) begin
+                    if(~RSTN || calc_start || channel_end) begin
+                        active <= 1'b0;
+                        offset <= 'd0;
+                        acc <= 'sd0;
+                    end else if(takes) begin
+                        active <= !is_end;
+                        offset <= offset_now + 'd1;
+                        acc <= acc_next;
+                    end
+                end
+            end
+
+            // The results of one output channel come one after the other, the first POOL_SKIP
+            // of them do not start a window which is completed and are ignored
+            always@(posedge CLK_SYS) begin
+                if(~RSTN || calc_start || channel_end) begin
+                    res_pos <= 'd0;
+                    phase <= 'd0;
+                    next_slot <= 'd0;
+                end else if(EN && sample_mac) begin
+                    res_pos <= res_pos + 'd1;
+                    if(res_take) begin
+                        phase <= (phase == POOL_PHASES - 1) ? 'd0 : phase + 'd1;
+                        if(new_window) begin
+                            next_slot <= (next_slot == NUM_SLOTS - 1) ? 'd0 : next_slot + 'd1;
+                        end
+                    end
+                end
+            end
+        end
+    endgenerate
+
+    // --- Results: one register per value, written in the order of computation (the first result is
+    //     element 0 is the result at address 0). ADR_OUT reads them
+    integer idx_init;
+    initial begin
+        for (idx_init = 0; idx_init < SIZE_RESULT; idx_init = idx_init + 1) begin
+            result[idx_init] = 'sd0;
+        end
+    end
+
+    always@(posedge CLK_SYS) begin
+        if(~RSTN || calc_start) begin
+            wr_idx <= 'd0;
+        end else if(EN && write_result) begin
+            result[wr_idx] <= result_value;
+            wr_idx <= (wr_idx == SIZE_RESULT - 1) ? 'd0 : wr_idx + 'd1;
+        end
+    end
+
+    genvar rd;
+    generate
+        for (rd = 0; rd < NUM_RD; rd = rd + 1) begin : g_rd
+            assign DATA_OUT[rd*BITWIDTH +: BITWIDTH] = result[ADR_OUT[rd*BITS_RD_PORT +: BITS_RD_PORT]];
         end
     endgenerate
 
@@ -200,12 +351,10 @@ module CONV1D_ARRAY#(
             cnt_weight <= 'd0;
             cnt_neuron <= 'd0;
             idx_bias <= 'd0;
-            DATA_OUT <= 'd0;
         end else begin
             calc_delay <= (EN) ? DO_CALC : calc_delay;
             calc_start <= EN && DO_CALC && !calc_delay && start_ok;
             sample_mac <= do_operation && is_last_group;
-            DATA_OUT <= (EN && sample_mac) ? data_out_next : DATA_OUT;
 
             if(do_operation && !flush) begin
                 // --- State: Streaming one group of weights and data into the multipliers

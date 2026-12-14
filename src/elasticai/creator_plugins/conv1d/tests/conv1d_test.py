@@ -1,3 +1,6 @@
+from importlib.resources import files
+from pathlib import Path
+
 import cocotb
 import numpy as np
 import pytest
@@ -10,6 +13,7 @@ from cocotb.utils import get_sim_time
 from elasticai.creator.arithmetic import FxpArithmetic, FxpParams, int_converter
 from elasticai.creator.nn.fixed_point.conv1d.layer.conv1d import Conv1d
 from elasticai.creator.testing import CocotbTestFixture, eai_testbench
+from elasticai.creator.testing.vector_wrapper import add_vector_input_wrapper
 from elasticai.creator_plugins import conv1d, mac, multipliers
 from elasticai.creator_plugins.conv1d.utils import load_and_plugin
 from elasticai.creator_plugins.mac.utils import estimate_bits_oversize
@@ -55,6 +59,28 @@ def reference(
     return result
 
 
+def pool_reference(
+    values: list[int], ch_out: int, mode: int, size: int, step: int | None = None
+) -> list[int]:
+    """Pools the results of each output channel, the last values which do not fill a window are ignored.
+
+    :param values: Results as [CH_OUT][L_OUT]
+    :param mode: 0: none, 1: maximum, 2: average (rounded down)
+    :param size: Size of the windows
+    :param step: Step between two windows, default: size
+    """
+    if mode == 0:
+        return list(values)
+    length = len(values) // ch_out
+    result = []
+    for channel in range(ch_out):
+        row = values[channel * length : (channel + 1) * length]
+        for start in range(0, length - size + 1, size if step is None else step):
+            window = row[start : start + size]
+            result.append(max(window) if mode == 1 else sum(window) // size)
+    return result
+
+
 def computation_cycles(
     ch_in: int,
     ch_out: int,
@@ -81,7 +107,7 @@ def start_clock(dut) -> None:
     dut.EN.value = 0
     dut.DO_CALC.value = 0
     dut.NEXT_RDY.value = 1
-    dut.DATA_IN.value = 0
+    dut.VEC_IN.value = 0
     if hasattr(dut, "PARAM_WE"):
         dut.PARAM_WE.value = 0
         dut.PARAM_ADR.value = 0
@@ -124,7 +150,7 @@ async def run_conv1d(
     await ClockCycles(dut.CLK_SYS, 2)
 
     await FallingEdge(dut.CLK_SYS)
-    dut.DATA_IN.value = LogicArray(pack(data_in[0], bitwidth))
+    dut.VEC_IN.value = LogicArray(pack(data_in[0], bitwidth))
     dut.DO_CALC.value = 1
     await FallingEdge(dut.DATA_VALID)
     await ClockCycles(dut.CLK_SYS, 3)
@@ -145,7 +171,7 @@ async def run_conv1d(
         hold_do_calc = number == len(data_in) - 1
 
         await FallingEdge(dut.CLK_SYS)
-        dut.DATA_IN.value = LogicArray(pack(data, bitwidth))
+        dut.VEC_IN.value = LogicArray(pack(data, bitwidth))
         dut.DO_CALC.value = 1
         if not hold_do_calc:
             await FallingEdge(dut.CLK_SYS)
@@ -178,7 +204,7 @@ async def run_conv1d(
     await FallingEdge(dut.CLK_SYS)
     dut.DO_CALC.value = 0
     await FallingEdge(dut.CLK_SYS)
-    dut.DATA_IN.value = LogicArray(pack(data_in[0], bitwidth))
+    dut.VEC_IN.value = LogicArray(pack(data_in[0], bitwidth))
     dut.DO_CALC.value = 1
     await FallingEdge(dut.CLK_SYS)
     dut.EN.value = 0
@@ -219,13 +245,47 @@ async def conv1d_tb(
     await run_conv1d(dut, bitwidth, data_in, expected, cycles)
 
 
+def add_template_roms(
+    fixture: CocotbTestFixture,
+    bitwidth: int,
+    weights: list[int],
+    bias: list[int],
+    num_mult: int = 1,
+) -> None:
+    from elasticai.creator_plugins.linear.utils import _load_and_plugin
+
+    converter = int_converter(total_bits=bitwidth, signed=True)
+    build_dir = fixture.get_artifact_dir() / "verilog"
+    for name, values, num_parallel, aligned in (
+        ("weights", weights, num_mult, 1),
+        ("bias", bias, 1, 0),
+    ):
+        _load_and_plugin(
+            type="lutrom_single_port",
+            id="",
+            params={
+                "BITWIDTH": bitwidth,
+                "ROMWIDTH": len(values),
+                "NUM_PARALLEL": num_parallel,
+                "ALIGNED": aligned,
+                "LUTROM_DATA": converter.integer_to_decimal_string_array_verilog(
+                    values
+                ),
+            },
+            packages=["bram"],
+            path2save=build_dir,
+            module_name=f"lutrom_{name}",
+        )
+    fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+
+
 TEMPLATE_WEIGHTS = [[-12, 11, -10, 9], [-8, 7, -6, 5], [-4, 3, -2, 1]]
 TEMPLATE_BIAS = [3, 2, 1]
 
 
 @pytest.mark.simulation
 def test_template(cocotb_test_fixture: CocotbTestFixture) -> None:
-    """The template with the parameters, weights and bias which conv1d_array.v contains."""
+    """The template with its default parameters and the weights and bias of the two ROM modules."""
     bitwidth, ch_in, ch_out, kernel_size, length = 8, 2, len(TEMPLATE_BIAS), 2, 6
     weights = [
         [row[c * kernel_size : (c + 1) * kernel_size] for c in range(ch_in)]
@@ -246,11 +306,18 @@ def test_template(cocotb_test_fixture: CocotbTestFixture) -> None:
             ),
         }
     )
-    cocotb_test_fixture.set_top_module_name("CONV1D_ARRAY")
     cocotb_test_fixture.clear_srcs()
+    add_template_roms(
+        cocotb_test_fixture, bitwidth, flatten(TEMPLATE_WEIGHTS), TEMPLATE_BIAS
+    )
     cocotb_test_fixture.add_srcs_from_package(conv1d, "verilog/conv1d_array.v")
     cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_core.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
+    add_vector_input_wrapper(
+        cocotb_test_fixture,
+        "CONV1D_ARRAY",
+        files=[Path(str(files(conv1d))) / "verilog/conv1d_array.v"],
+    )
     cocotb_test_fixture.run(params={}, defines={})
 
 
@@ -265,6 +332,9 @@ def build_and_run(
     data: list[list[list[int]]],
     stride: int = 1,
     estimate_oversize: bool = False,
+    pool_mode: int = 0,
+    pool_size: int = 1,
+    pool_step: int | None = None,
 ) -> None:
     ch_out, ch_in, kernel_size = np.asarray(weights).shape
     converter = int_converter(total_bits=bitwidth, signed=True)
@@ -292,6 +362,9 @@ def build_and_run(
             "NUM_MULT": num_mult,
             "BITS_SCALE_BIAS": scale,
             "BITS_SCALE_DOUT": scale,
+            "POOL_MODE": pool_mode,
+            "POOL_SIZE": pool_size,
+            "POOL_STEP": pool_size if pool_step is None else pool_step,
             "WEIGHTS": converter.integer_to_decimal_string_array_verilog(
                 flatten(weights)
             ),
@@ -302,6 +375,8 @@ def build_and_run(
     )
     assert sorted(file.name for file in build_dir.glob("*.v")) == [
         "conv1d_array_0.v",
+        "lutrom_single_port_0_bias.v",
+        "lutrom_single_port_0_weights.v",
         "mac_core.v",
         "mult_dsp_signed.v",
     ]
@@ -311,7 +386,13 @@ def build_and_run(
             "bitwidth": bitwidth,
             "data_in": [flatten(d) for d in data],
             "expected": [
-                reference(weights, bias, d, bitwidth, scale, scale, stride)
+                pool_reference(
+                    reference(weights, bias, d, bitwidth, scale, scale, stride),
+                    ch_out,
+                    pool_mode,
+                    pool_size,
+                    pool_step,
+                )
                 for d in data
             ],
             "cycles": computation_cycles(
@@ -319,9 +400,9 @@ def build_and_run(
             ),
         }
     )
-    fixture.set_top_module_name("CONV1D_ARRAY_0")
     fixture.clear_srcs()
     fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+    add_vector_input_wrapper(fixture, "CONV1D_ARRAY_0")
     fixture.run(params={}, defines={})
 
 
@@ -452,7 +533,62 @@ def test_codesign(
             ),
         }
     )
-    cocotb_test_fixture.set_top_module_name("CONV1D_ARRAY_1")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+    add_vector_input_wrapper(cocotb_test_fixture, "CONV1D_ARRAY_1")
     cocotb_test_fixture.run(params={}, defines={})
+
+
+@pytest.mark.simulation
+@pytest.mark.parametrize(
+    "bitwidth, ch_in, ch_out, kernel_size, length, num_mult, stride, pool_mode, pool_size, pool_step",
+    [
+        (
+            8,
+            2,
+            3,
+            4,
+            20,
+            2,
+            2,
+            1,
+            2,
+            None,
+        ),  # maximum, one result does not fill a window
+        (8, 2, 3, 4, 20, 2, 2, 2, 4, None),  # average
+        (8, 1, 8, 8, 196, 2, 6, 1, 6, None),  # sizes of the MNIST network
+        (8, 2, 3, 4, 20, 2, 2, 1, 3, 1),  # overlapping windows
+        (8, 2, 3, 4, 20, 2, 2, 1, 2, 3),  # gaps between the windows
+        (8, 1, 2, 3, 14, 1, 1, 1, 5, 2),  # window of 5 with step 2, three windows open
+    ],
+)
+def test_pooling(
+    cocotb_test_fixture: CocotbTestFixture,
+    bitwidth: int,
+    ch_in: int,
+    ch_out: int,
+    kernel_size: int,
+    length: int,
+    num_mult: int,
+    stride: int,
+    pool_mode: int,
+    pool_size: int,
+    pool_step: int | None,
+) -> None:
+    """The results are pooled while they are computed."""
+    rng = np.random.default_rng(1)
+    scale = bitwidth - 2
+    build_and_run(
+        cocotb_test_fixture,
+        bitwidth=bitwidth,
+        length=length,
+        weights=random_values(rng, bitwidth - 2, (ch_out, ch_in, kernel_size)),
+        bias=random_values(rng, bitwidth, ch_out),
+        num_mult=num_mult,
+        scale=scale,
+        data=[random_values(rng, bitwidth, (ch_in, length)) for _ in range(4)],
+        stride=stride,
+        pool_mode=pool_mode,
+        pool_size=pool_size,
+        pool_step=pool_step,
+    )
