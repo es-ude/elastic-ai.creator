@@ -195,10 +195,8 @@ def test_ensure_bias_is_0_5(to_1d_input_tensor) -> None:
     assert expected == predictions
 
 
-@pytest.mark.parametrize(
-    "arguments", [dict(padding=1), dict(dilation=2), dict(groups=2)]
-)
-def test_hardware_rejects_padding_dilation_and_groups(arguments: dict) -> None:
+@pytest.mark.parametrize("arguments", [dict(padding=1), dict(dilation=2)])
+def test_hardware_rejects_padding_and_dilation(arguments: dict) -> None:
     layer = Conv1d(
         total_bits=8,
         frac_bits=4,
@@ -211,3 +209,19 @@ def test_hardware_rejects_padding_dilation_and_groups(arguments: dict) -> None:
 
     with pytest.raises(NotImplementedError):
         layer.create_design("conv")
+
+
+def test_design_takes_the_groups_of_the_layer() -> None:
+    layer = Conv1d(
+        total_bits=8,
+        frac_bits=4,
+        in_channels=4,
+        out_channels=6,
+        kernel_size=2,
+        groups=2,
+    )
+    layer(torch.zeros(1, 4, 6))
+
+    design = layer.create_design("conv")
+
+    assert design.groups == 2

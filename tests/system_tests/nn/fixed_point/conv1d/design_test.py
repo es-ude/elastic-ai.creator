@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import cast
 
 import pytest
@@ -133,3 +134,56 @@ def test_vhdl_export_rejects_stride() -> None:
         design.save_to(destination)
 
     assert destination.children == {}
+
+
+def grouped_design(groups: int) -> Conv1dDesign:
+    return Conv1dDesign(
+        name="conv1d",
+        total_bits=8,
+        frac_bits=4,
+        in_channels=4,
+        out_channels=6,
+        kernel_size=2,
+        signal_length=5,
+        weights=[[[1, 2], [3, 4]]] * 6 if groups == 2 else [[[1, 2]] * 4] * 6,
+        bias=[1] * 6,
+        groups=groups,
+    )
+
+
+@pytest.mark.parametrize("use_bram, module", [(False, "array"), (True, "bram")])
+def test_verilog_export_with_groups_uses_the_grouped_module(
+    tmp_path: Path, use_bram: bool, module: str
+) -> None:
+    grouped_design(2).save_to(tmp_path, take_vhdl=False, num_mult=2, use_bram=use_bram)
+
+    text = (tmp_path / f"grouped_conv1d_{module}_conv1d.v").read_text()
+    assert "GROUPS = 2," in text
+
+
+def test_verilog_export_without_groups_uses_the_normal_module(tmp_path: Path) -> None:
+    grouped_design(1).save_to(tmp_path, take_vhdl=False, num_mult=2)
+
+    assert (tmp_path / "conv1d_array_conv1d.v").exists()
+    assert not list(tmp_path.glob("grouped_*"))
+
+
+def test_groups_have_to_divide_the_channels() -> None:
+    with pytest.raises(ValueError):
+        Conv1dDesign(
+            name="conv1d",
+            total_bits=8,
+            frac_bits=4,
+            in_channels=4,
+            out_channels=6,
+            kernel_size=2,
+            signal_length=5,
+            weights=[],
+            bias=[],
+            groups=4,
+        )
+
+
+def test_vhdl_export_rejects_groups() -> None:
+    with pytest.raises(NotImplementedError):
+        save_design(grouped_design(2))

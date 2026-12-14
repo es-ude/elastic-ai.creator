@@ -13,6 +13,32 @@ from elasticai.creator.nn.fixed_point.conv1d.design import Conv1dDesign
 from elasticai.creator.nn.fixed_point.math_operations import MathOperations
 
 
+def fold_batch_norm(
+    conv_weight: torch.Tensor,
+    conv_bias: torch.Tensor | None,
+    batch_norm: torch.nn.BatchNorm1d,
+    mathops: MathOperations,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Weights and bias of a convolution which includes the batch normalization behind it, quantized.
+
+    :param conv_weight: Weights of the convolution as [out_channels][in_channels][kernel_size]
+    :param conv_bias: Bias of the convolution or None
+    :param batch_norm: The batch normalization of the output channels, with its running statistics
+    :param mathops: The quantization of the layer
+    :return: The weights and the bias of the convolution which replaces both
+    """
+    bn_mean = cast(torch.Tensor, batch_norm.running_mean)
+    bn_variance = cast(torch.Tensor, batch_norm.running_var)
+    bias = torch.zeros_like(bn_mean) if conv_bias is None else conv_bias
+    std = torch.sqrt(bn_variance + batch_norm.eps)
+    weights = conv_weight / std[:, None, None]
+    bias = (bias - bn_mean) / std
+    if batch_norm.affine:
+        weights = batch_norm.weight[:, None, None] * weights
+        bias = batch_norm.weight * bias + batch_norm.bias
+    return mathops.quantize(weights), mathops.quantize(bias)
+
+
 class BatchNormedConv1d(DesignCreatorModule):
     def __init__(
         self,
@@ -23,6 +49,7 @@ class BatchNormedConv1d(DesignCreatorModule):
         kernel_size: int | tuple[int],
         stride: int | tuple[int] = 1,
         padding: int | tuple[int] = 0,
+        groups: int = 1,
         bias: bool = True,
         device: Any = None,
         bn_eps: float = 1e-5,
@@ -43,6 +70,7 @@ class BatchNormedConv1d(DesignCreatorModule):
             kernel_size=kernel_size,
             stride=stride,
             padding=padding,
+            groups=groups,
             bias=bias,
             device=device,
         )
@@ -93,28 +121,14 @@ class BatchNormedConv1d(DesignCreatorModule):
             bias=bias.to(device).double(),
             stride=self._conv1d.stride,
             padding=self._conv1d.padding,
+            groups=self._conv1d.groups,
         )
         return self._mathops.quantize(y).to(device=x.device, dtype=x.dtype)
 
     def _get_folded_params(self) -> tuple[torch.Tensor, torch.Tensor]:
-        bn_mean = cast(torch.Tensor, self._batch_norm.running_mean)
-        bn_variance = cast(torch.Tensor, self._batch_norm.running_var)
-        bn_epsilon = self._batch_norm.eps
-
-        conv_weight = self._conv1d.weight
-        conv_bias = (
-            torch.zeros_like(bn_mean)
-            if self._conv1d.bias is None
-            else self._conv1d.bias
+        return fold_batch_norm(
+            self._conv1d.weight, self._conv1d.bias, self._batch_norm, self._mathops
         )
-
-        std = torch.sqrt(bn_variance + bn_epsilon)
-        weights = conv_weight / std[:, None, None]
-        bias = (conv_bias - bn_mean) / std
-        if self._batch_norm.affine:
-            weights = self._batch_norm.weight[:, None, None] * weights
-            bias = self._batch_norm.weight * bias + self._batch_norm.bias
-        return self._mathops.quantize(weights), self._mathops.quantize(bias)
 
     def get_params(self) -> tuple[list[list[list[float]]], list[float]]:
         weights, bias = self._get_folded_params()
@@ -154,4 +168,5 @@ class BatchNormedConv1d(DesignCreatorModule):
             weights=weights,
             bias=bias,
             stride=flatten_tuple(self._conv1d.stride),
+            groups=self._conv1d.groups,
         )
