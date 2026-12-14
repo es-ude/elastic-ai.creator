@@ -42,6 +42,7 @@ class Conv1dBN(DesignCreatorModule, nn.Module):
         seq_len: int,
         padding: int | str,
         quant_bits: int | tuple[int, int],
+        bias: bool = True,
         quant_data_dir: str | None = None,
         device: torch.device | str = torch.device("cpu"),
     ):
@@ -62,6 +63,7 @@ class Conv1dBN(DesignCreatorModule, nn.Module):
             out_channels=self.out_channels,
             kernel_size=self.kernel_size,
             padding=self.padding,
+            bias=bias,
         )
         self.bn1d = nn.BatchNorm1d(num_features=out_channels)
 
@@ -111,9 +113,9 @@ class Conv1dBN(DesignCreatorModule, nn.Module):
 
         gamma = self.bn1d.weight / std
         fused_weight = self.conv1d.weight * gamma.reshape(-1, 1, 1)
-        fused_bias = (
-            gamma * self.conv1d.bias - gamma * self.bn1d.running_mean + self.bn1d.bias
-        )
+        fused_bias = -gamma * self.bn1d.running_mean + self.bn1d.bias
+        if self.conv1d.bias is not None:
+            fused_bias = fused_bias + gamma * self.conv1d.bias
         return fused_weight, fused_bias
 
     def precompute(self) -> None:
@@ -229,7 +231,9 @@ class Conv1dBN(DesignCreatorModule, nn.Module):
         gamma_ = self.bn1d.weight / std
 
         fused_weight = self.conv1d.weight * gamma_.reshape(-1, 1, 1)
-        fused_bias = gamma_ * self.conv1d.bias - gamma_ * mean + self.bn1d.bias
+        fused_bias = -gamma_ * mean + self.bn1d.bias
+        if self.conv1d.bias is not None:
+            fused_bias = fused_bias + gamma_ * self.conv1d.bias
 
         if enable_simquant:
             if self.training:
