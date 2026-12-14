@@ -797,6 +797,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "build" },
+    { name = "fpga-build-tools" },
     { name = "hatch" },
     { name = "hatch-vcs" },
     { name = "ipykernel" },
@@ -854,6 +855,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "build", specifier = ">=1.2.2.post1" },
+    { name = "fpga-build-tools", git = "https://github.com/AErbsloeh/fpga_build_tools" },
     { name = "hatch", specifier = ">=1.14.0" },
     { name = "hatch-vcs", specifier = ">=0.4.0" },
     { name = "ipykernel", specifier = ">=6.29.5" },
@@ -1016,6 +1018,11 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/13/6f/ae9c4e4dd417948407b680855c2c7790efb52add6009aaecff1e3bc50e8e/fonttools-4.62.1-cp314-cp314t-win_amd64.whl", hash = "sha256:59b372b4f0e113d3746b88985f1c796e7bf830dd54b28374cd85c2b8acd7583e", size = 2414147, upload-time = "2026-03-13T13:54:19.416Z" },
     { url = "https://files.pythonhosted.org/packages/fd/ba/56147c165442cc5ba7e82ecf301c9a68353cede498185869e6e02b4c264f/fonttools-4.62.1-py3-none-any.whl", hash = "sha256:7487782e2113861f4ddcc07c3436450659e3caa5e470b27dc2177cade2d8e7fd", size = 1152647, upload-time = "2026-03-13T13:54:22.735Z" },
 ]
+
+[[package]]
+name = "fpga-build-tools"
+version = "0.1.2.dev1+ge8d6c6f83"
+source = { git = "https://github.com/AErbsloeh/fpga_build_tools#e8d6c6f83217f4e12358f86c72f00081c857ed84" }
 
 [[package]]
 name = "fsspec"

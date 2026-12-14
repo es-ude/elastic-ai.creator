@@ -19,6 +19,7 @@ dependencies = [
 [dependency-groups]
 dev = [
   "build>=1.2.2.post1",
+  "fpga-build-tools",
   "hatch>=1.14.0",
   "hatch-vcs>=0.4.0",
   "ipykernel>=6.29.5",
@@ -265,6 +266,7 @@ explicit = true
 [tool.uv.sources]
 torch = [{ index = "pytorch" }]
 torchvision = [{ index = "pytorch" }]
+fpga-build-tools = { git = "https://github.com/AErbsloeh/fpga_build_tools" }
 
 [tool.uv.workspace]
 members = [
