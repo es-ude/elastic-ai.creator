@@ -71,8 +71,17 @@ design = model.create_design("my_network")
 design.save_to(Path("build"), take_vhdl=True)
 ```
 
+For Verilog use `take_vhdl=False`. The layers are connected by address: each layer reads the
+result registers of the one before, and the network gives its results with `ADR_OUT` and
+`DATA_OUT`:
+
+```python
+design.save_to(Path("build"), take_vhdl=False, num_mult=[2, 4], use_bram=True)
+```
+
 The [layer overview](src/elasticai/creator/README.md) lists all layers and describes
-[how `Sequential` creates a design](src/elasticai/creator/README.md#using-sequential-for-hardware).
+[how `Sequential` creates a design](src/elasticai/creator/README.md#using-sequential-for-hardware)
+and its [Verilog interface](src/elasticai/creator/README.md#verilog-export-of-sequential).
 Please check the [known limitations](src/elasticai/creator/README.md#known-limitations)
 before you use the generated hardware.
 
@@ -80,7 +89,7 @@ before you use the generated hardware.
 * [MNIST example](examples/mnist.py)
 * [Plugin system](docs/plugin-system.md) and [available plugins](docs/plugins/index.md)
 * [Layers in Verilog](docs/plugins/verilog_layers.md): interfaces, signals and waveforms of the
-  sequential layers (Linear, Conv1d, Softmax) and the combinational ones (activation functions, pooling)
+  sequential layers (Linear, Conv1d with and without groups, Softmax) and the combinational ones (activation functions, pooling)
 * [Intermediate representation](docs/ir.md), [torch2ir](docs/torch2ir.md),
   [ir2vhdl](docs/ir2vhdl.md)
 * [HDL generator](docs/hdl_generator.md)
