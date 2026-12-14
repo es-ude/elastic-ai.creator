@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime
 from functools import partial, reduce
 from inspect import signature
@@ -113,22 +113,46 @@ class Sequential(Design):
             else:
                 design.save_to(destination=subpath)
 
+    def _fused_subdesigns(self, fuse_pooling: bool = True) -> list[Design]:
+        """The designs for the Verilog export.
+
+        With `fuse_pooling` a convolution which is followed by a pooling with the
+        same bit width and channels pools while it computes, the pooling is then no
+        module of its own. Otherwise the pooling is a module of its own, which reads the
+        results of the layer before it.
+        """
+        for design in self._subdesigns:
+            if hasattr(design, "fuse_pooling"):
+                design.fuse_pooling(0, 1)
+        designs: list[Design] = []
+        for design in self._subdesigns:
+            if fuse_pooling and designs and hasattr(designs[-1], "fuse_pooling"):
+                pooling = getattr(design, "pooling_for", lambda _: None)(designs[-1])
+                if pooling is not None:
+                    designs[-1].fuse_pooling(*pooling)  # type: ignore[attr-defined]
+                    continue
+            designs.append(design)
+        return designs
+
     def _save_verilog_subdesigns(
         self,
+        designs: list[Design],
         destination: Path,
         shared_destination: Path,
         use_bram: bool = False,
         use_lut_mult: bool | None = None,
-        num_mult: int | None = None,
+        num_mult: int | Sequence[int] | None = None,
+        fuse_pooling: bool = True,
     ) -> None:
-        for design in self._subdesigns:
+        multipliers = 0
+        for design in designs:
             parameters = signature(design.save_to).parameters
             if "take_vhdl" not in parameters:
                 raise NotImplementedError(
                     f"{type(design).__name__} has no Verilog export"
                 )
             save_to = cast(Callable[..., None], design.save_to)
-            options: dict[str, Path | bool | str | int] = {}
+            options: dict[str, Path | bool | str | int | list[int]] = {}
             if "shared_destination" in parameters:
                 options["shared_destination"] = shared_destination
             if use_bram and "use_bram" in parameters:
@@ -136,7 +160,10 @@ class Sequential(Design):
             if use_lut_mult is not None and "use_lut_mult" in parameters:
                 options["use_lut_mult"] = use_lut_mult
             if num_mult is not None and "num_mult" in parameters:
-                options["num_mult"] = num_mult
+                options["num_mult"] = _num_mult_of(num_mult, multipliers, design)
+            if "fuse_pooling" in parameters:
+                options["fuse_pooling"] = fuse_pooling
+            multipliers += _count_multipliers(design)
             save_to(destination=destination / design.name, take_vhdl=False, **options)
 
     def _instance_names(self) -> list[str]:
@@ -224,7 +251,9 @@ class Sequential(Design):
         shared_destination: Path | None = None,
         use_bram: bool = False,
         use_lut_mult: bool | None = None,
-        num_mult: int | None = None,
+        num_mult: int | Sequence[int] | None = None,
+        num_read: int = 1,
+        fuse_pooling: bool = True,
     ) -> None:
         """Writes the design of all layers and the file which connects them.
 
@@ -236,7 +265,18 @@ class Sequential(Design):
             slices (False) for the layers with a multiplier (Linear, Conv1d, Softmax),
             default: the one of the layer
         :param num_mult: Verilog only, number of parallel multipliers of the layers which have
-            the option (Linear, Conv1d), default: the one of the layer
+            the option (Linear, Conv1d). One number for all of them, or a list with one number
+            for each of these layers in the order of the model (activation functions, pooling and
+            other layers do not count). A list which is too short is filled up with 1, entries
+            which are too much are skipped. Default: the one of the layer
+        :param num_read: Verilog only, number of results which the network gives in each cycle
+            (default value of the parameter NUM_READ_OUT of the top module). The results are read
+            with ADR_OUT and DATA_OUT as the inputs of a layer. The layer before the output
+            works with this number of lanes, so a layer after it which has no multiplier
+            (activation, flatten) needs as many instances.
+        :param fuse_pooling: Verilog only, a pooling layer directly after a convolution is done
+            by the convolution while it computes (True), or by its own serial module which reads
+            the results of the convolution (False)
         """
         if take_vhdl:
             if isinstance(destination, Path):
@@ -253,6 +293,8 @@ class Sequential(Design):
                 use_bram,
                 use_lut_mult,
                 num_mult,
+                num_read,
+                fuse_pooling,
             )
 
     def _save_vhdl(self, destination: SavablePath) -> None:
@@ -279,12 +321,21 @@ class Sequential(Design):
         shared_destination: Path,
         use_bram: bool = False,
         use_lut_mult: bool | None = None,
-        num_mult: int | None = None,
+        num_mult: int | Sequence[int] | None = None,
+        num_read: int = 1,
+        fuse_pooling: bool = True,
     ) -> None:
+        designs = self._fused_subdesigns(fuse_pooling)
         self._save_verilog_subdesigns(
-            destination, shared_destination, use_bram, use_lut_mult, num_mult
+            designs,
+            destination,
+            shared_destination,
+            use_bram,
+            use_lut_mult,
+            num_mult,
+            fuse_pooling,
         )
-        feature_layers = list(self._layers_with_feature_num())
+        feature_layers = list(self._layers_with_feature_num(designs))
         if not feature_layers:
             raise NotImplementedError(
                 "The Verilog top-level needs a linear, convolution or pooling layer "
@@ -292,8 +343,11 @@ class Sequential(Design):
             )
         size_input = getattr(feature_layers[0], "in_feature_num")
         size_output = getattr(feature_layers[-1], "out_feature_num")
-        layers = self._verilog_layers(destination, size_input * self._x_width)
-        width_out = layers[-1].width(layers[-1].output_port)
+        layers = self._verilog_layers(
+            designs, destination, size_input * self._x_width, num_read
+        )
+        width_out = verilog_top.output_width(layers)
+        input_parameter, data_in_port = verilog_top.input_ports(layers)
         if width_out != size_output * self._y_width:
             raise ValueError(
                 f"The last layer provides {width_out} bits, but DATA_OUT has "
@@ -307,9 +361,14 @@ class Sequential(Design):
                 bitwidth_out=str(self._y_width),
                 size_input=str(size_input),
                 size_output=str(size_output),
+                num_read=str(num_read),
+                input_parameter=input_parameter,
+                data_in_port=data_in_port,
+                address_bits_out="$clog2(SIZE_OUTPUT + 1)",
                 layer_name=self.name.upper(),
                 date_copy_created=datetime.now().strftime("%m/%d/%Y, %H:%M:%S"),
                 signal_definitions=verilog_top.create_signal_definitions(layers),
+                multiplier_parameters=verilog_top.create_multiplier_parameters(layers),
                 layer_connections=verilog_top.create_assignments(layers),
                 layer_instantiations=verilog_top.create_instantiations(layers),
             ),
@@ -317,7 +376,11 @@ class Sequential(Design):
         OnDiskFile((destination / f"{self.name}.v").as_posix()).write(template)
 
     def _verilog_layers(
-        self, destination: Path, width_in: int
+        self,
+        designs: list[Design],
+        destination: Path,
+        width_in: int,
+        num_read: int,
     ) -> list[verilog_top.VerilogLayer]:
         return verilog_top.plan_layers(
             [
@@ -325,14 +388,37 @@ class Sequential(Design):
                     f"i_{design.name}",
                     verilog_top.find_top_module(destination / design.name),
                 )
-                for design in self._subdesigns
+                for design in designs
             ],
             width_in,
+            num_read,
         )
 
-    def _layers_with_feature_num(self) -> Iterator[Design]:
-        for design in self._subdesigns:
+    def _layers_with_feature_num(
+        self, designs: list[Design] | None = None
+    ) -> Iterator[Design]:
+        for design in self._subdesigns if designs is None else designs:
             if isinstance(design, Sequential):
                 yield from design._layers_with_feature_num()
             elif hasattr(design, "in_feature_num"):
                 yield design
+
+
+def _count_multipliers(design: Design) -> int:
+    if isinstance(design, Sequential):
+        return sum(_count_multipliers(d) for d in design._subdesigns)
+    return int("num_mult" in signature(design.save_to).parameters)
+
+
+def _num_mult_of(
+    num_mult: int | Sequence[int], first: int, design: Design
+) -> int | list[int]:
+    if isinstance(num_mult, int):
+        return num_mult
+
+    def value(index: int) -> int:
+        return num_mult[index] if index < len(num_mult) else 1
+
+    if isinstance(design, Sequential):
+        return [value(i) for i in range(first, first + _count_multipliers(design))]
+    return value(first)
