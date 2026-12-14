@@ -69,6 +69,11 @@ class BatchNormedDepthwiseSeparableConv1d(DesignCreatorModule):
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if x.dim() not in (2, 3):
+            raise ValueError(
+                f"{type(self).__name__} expects an input of shape (channels, length) or "
+                f"(batch, channels, length), got {tuple(x.shape)}."
+            )
         self._signal_length = x.shape[-1]
         has_batches = x.dim() == 3
         if not has_batches:

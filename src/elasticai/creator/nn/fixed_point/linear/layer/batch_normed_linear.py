@@ -64,6 +64,11 @@ class BatchNormedLinear(DesignCreatorModule, torch.nn.Module):
         return self._batch_norm.bias
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if x.dim() not in (1, 2):
+            raise ValueError(
+                f"BatchNormedLinear expects an input of shape (features,) or (batch, features), "
+                f"got {tuple(x.shape)}. Use Flatten1d in front of the layer."
+            )
         has_batches = x.dim() == 2
         input_shape = x.shape if has_batches else (1, -1)
         output_shape = (x.shape[0], -1) if has_batches else (-1,)
