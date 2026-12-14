@@ -4,6 +4,8 @@ cocotb finds the testbench conv1d_bram_tb only as a member of this module.
 """
 
 import shutil
+from importlib.resources import files
+from pathlib import Path
 
 import cocotb
 import numpy as np
@@ -14,6 +16,7 @@ from cocotb.triggers import ClockCycles
 from elasticai.creator.arithmetic import FxpArithmetic, FxpParams
 from elasticai.creator.nn.fixed_point.conv1d.layer.conv1d import Conv1d
 from elasticai.creator.testing import CocotbTestFixture, eai_testbench
+from elasticai.creator.testing.vector_wrapper import add_vector_input_wrapper
 from elasticai.creator_plugins import bram, conv1d, mac, multipliers
 from elasticai.creator_plugins.bram.utils import write_mem_file
 from elasticai.creator_plugins.conv1d.tests.conv1d_test import (
@@ -21,6 +24,7 @@ from elasticai.creator_plugins.conv1d.tests.conv1d_test import (
     TEMPLATE_WEIGHTS,
     computation_cycles,
     flatten,
+    pool_reference,
     random_values,
     reference,
     run_conv1d,
@@ -111,12 +115,16 @@ def test_template(cocotb_test_fixture: CocotbTestFixture) -> None:
             + 1,
         }
     )
-    cocotb_test_fixture.set_top_module_name("CONV1D_BRAM")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_package(conv1d, "verilog/conv1d_bram.v")
     cocotb_test_fixture.add_srcs_from_package(bram, "verilog/bram_dual_port.v")
     cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_core.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
+    add_vector_input_wrapper(
+        cocotb_test_fixture,
+        "CONV1D_BRAM",
+        files=[Path(str(files(conv1d))) / "verilog/conv1d_bram.v"],
+    )
     cocotb_test_fixture.run(params={}, defines={})
 
 
@@ -133,6 +141,9 @@ def build_and_run(
     new_weights: list[list[list[int]]] | None = None,
     new_bias: list[int] | None = None,
     estimate_oversize: bool = True,
+    pool_mode: int = 0,
+    pool_size: int = 1,
+    pool_step: int | None = None,
 ) -> None:
     ch_out, ch_in, kernel_size = np.asarray(weights).shape
     artifact_dir = fixture.get_artifact_dir()
@@ -167,6 +178,9 @@ def build_and_run(
             "NUM_MULT": num_mult,
             "BITS_SCALE_BIAS": scale,
             "BITS_SCALE_DOUT": scale,
+            "POOL_MODE": pool_mode,
+            "POOL_SIZE": pool_size,
+            "POOL_STEP": pool_size if pool_step is None else pool_step,
             "BRAM_PATH": mem_file,
         },
         packages=["conv1d"],
@@ -185,7 +199,13 @@ def build_and_run(
             "bitwidth": bitwidth,
             "data_in": [flatten(d) for d in data],
             "expected_in": [
-                reference(weights, bias, d, bitwidth, scale, scale, stride)
+                pool_reference(
+                    reference(weights, bias, d, bitwidth, scale, scale, stride),
+                    ch_out,
+                    pool_mode,
+                    pool_size,
+                    pool_step,
+                )
                 for d in data
             ],
             "param_words": (
@@ -195,7 +215,15 @@ def build_and_run(
             ),
             "expected_after_write": (
                 [
-                    reference(new_weights, new_bias, d, bitwidth, scale, scale, stride)
+                    pool_reference(
+                        reference(
+                            new_weights, new_bias, d, bitwidth, scale, scale, stride
+                        ),
+                        ch_out,
+                        pool_mode,
+                        pool_size,
+                        pool_step,
+                    )
                     for d in data
                 ]
                 if has_new
@@ -207,9 +235,9 @@ def build_and_run(
             + 1,
         }
     )
-    fixture.set_top_module_name("CONV1D_BRAM_0")
     fixture.clear_srcs()
     fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+    add_vector_input_wrapper(fixture, "CONV1D_BRAM_0")
     fixture.run(params={}, defines={})
 
 
@@ -346,7 +374,47 @@ def test_codesign(
             + 1,
         }
     )
-    cocotb_test_fixture.set_top_module_name("CONV1D_BRAM_1")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+    add_vector_input_wrapper(cocotb_test_fixture, "CONV1D_BRAM_1")
     cocotb_test_fixture.run(params={}, defines={})
+
+
+@pytest.mark.simulation
+@pytest.mark.parametrize(
+    "bitwidth, ch_in, ch_out, kernel_size, length, num_mult, stride, pool_mode, pool_size, pool_step",
+    [
+        (8, 2, 3, 4, 20, 2, 2, 2, 4, None),
+        (8, 1, 8, 8, 196, 2, 6, 2, 4, None),
+        (8, 2, 3, 4, 20, 2, 2, 1, 3, 1),
+    ],
+)
+def test_pooling(
+    cocotb_test_fixture: CocotbTestFixture,
+    bitwidth: int,
+    ch_in: int,
+    ch_out: int,
+    kernel_size: int,
+    length: int,
+    num_mult: int,
+    stride: int,
+    pool_mode: int,
+    pool_size: int,
+    pool_step: int | None,
+) -> None:
+    """The results are pooled while they are computed."""
+    rng = np.random.default_rng(1)
+    build_and_run(
+        cocotb_test_fixture,
+        bitwidth=bitwidth,
+        length=length,
+        weights=random_values(rng, bitwidth - 2, (ch_out, ch_in, kernel_size)),
+        bias=random_values(rng, bitwidth, ch_out),
+        num_mult=num_mult,
+        scale=bitwidth - 2,
+        data=[random_values(rng, bitwidth, (ch_in, length)) for _ in range(4)],
+        stride=stride,
+        pool_mode=pool_mode,
+        pool_size=pool_size,
+        pool_step=pool_step,
+    )

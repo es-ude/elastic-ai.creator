@@ -9,6 +9,7 @@ import shutil
 import pytest
 
 from elasticai.creator.testing import CocotbTestFixture
+from elasticai.creator.testing.vector_wrapper import add_vector_input_wrapper
 from elasticai.creator_plugins.conv1d.tests.conv1d_batch_norm_test import (
     BATCH_NORM_CASES,
     batch_normed_layer,
@@ -68,7 +69,7 @@ def test_codesign(
             + 1,
         }
     )
-    cocotb_test_fixture.set_top_module_name("CONV1D_BRAM_2")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_artifact_dir(glob_pattern="verilog/*.v")
+    add_vector_input_wrapper(cocotb_test_fixture, "CONV1D_BRAM_2")
     cocotb_test_fixture.run(params={}, defines={})
