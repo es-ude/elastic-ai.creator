@@ -2,7 +2,13 @@ from .argmax import ArgMax as ArgMax
 from .avgpooling1d import AvgPooling1d as AvgPooling1d
 from .concatenate import Concatenate as Concatenate
 from .conv1d import BatchNormedConv1d as BatchNormedConv1d
+from .conv1d import (
+    BatchNormedDepthwiseSeparableConv1d as BatchNormedDepthwiseSeparableConv1d,
+)
+from .conv1d import BatchNormedPointwiseConv1d as BatchNormedPointwiseConv1d
 from .conv1d import Conv1d as Conv1d
+from .conv1d import DepthwiseSeparableConv1d as DepthwiseSeparableConv1d
+from .conv1d import PointwiseConv1d as PointwiseConv1d
 from .conv2d import Conv2d as Conv2d
 from .flatten1d import Flatten1d as Flatten1d
 from .flatten2d import Flatten2d as Flatten2d

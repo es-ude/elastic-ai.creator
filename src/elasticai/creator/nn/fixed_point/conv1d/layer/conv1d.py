@@ -31,7 +31,7 @@ class Conv1d(DesignCreatorModule, Conv1dBase):
     ) -> None:
         """1d convolution with fixed-point weights, bias and outputs
 
-        The hardware supports a stride, but no padding, no dilation and one group.
+        The hardware supports a stride and groups (Verilog only), but no padding and no dilation.
         The length of the input signal is taken from the first forward pass.
         """
         self._params = FxpParams(total_bits=total_bits, frac_bits=frac_bits)
@@ -63,10 +63,6 @@ class Conv1d(DesignCreatorModule, Conv1dBase):
         if self.dilation != (1,):
             raise NotImplementedError(
                 f"The hardware does not support dilation, got {self.dilation}"
-            )
-        if self.groups != 1:
-            raise NotImplementedError(
-                f"The hardware does not support groups, got {self.groups}"
             )
         if self._signal_length is None:
             raise RuntimeError(
@@ -101,6 +97,7 @@ class Conv1d(DesignCreatorModule, Conv1dBase):
             weights=signed_int_weights,
             bias=signed_int_bias,
             stride=flatten_tuple(self.stride),
+            groups=self.groups,
         )
 
     def create_testbench(self, name: str, uut: Conv1dDesign) -> Conv1dTestbench:
