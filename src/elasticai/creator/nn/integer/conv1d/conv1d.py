@@ -76,8 +76,12 @@ class Conv1d(DesignCreatorModule, nn.Conv1d):
                 saved by `int_forward`. `None` disables saving.
             device: Device of the quantization parameters.
         """
-
-        super().__init__(in_channels, out_channels, kernel_size, padding=padding)
+        super().__init__(
+            in_channels=in_channels,
+            out_channels=out_channels,
+            kernel_size=kernel_size,
+            padding=padding,
+        )
         self.seq_len = seq_len
 
         self.name = name
