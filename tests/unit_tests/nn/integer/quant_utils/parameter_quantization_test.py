@@ -3,19 +3,22 @@ import importlib
 import pytest
 import torch
 
-from . import MPQParams
-from .Observers import GlobalMinMaxObserver
-from .parameter_quantization import (
+from elasticai.creator.nn.integer.quant_utils import MPQParams
+from elasticai.creator.nn.integer.quant_utils.Observers import GlobalMinMaxObserver
+from elasticai.creator.nn.integer.quant_utils.parameter_quantization import (
     AccumulatorQParams,
     accumulator_qparams,
     quantize_bias,
     quantize_weights,
 )
-from .SimQuant import SimQuant
+from elasticai.creator.nn.integer.quant_utils.SimQuant import SimQuant
 
 
 @pytest.fixture(
-    params=[importlib.import_module(".QParams", __package__), MPQParams],
+    params=[
+        importlib.import_module("elasticai.creator.nn.integer.quant_utils.QParams"),
+        MPQParams,
+    ],
     ids=["standard", "mixed_precision"],
 )
 def params_module(request):

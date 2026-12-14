@@ -66,6 +66,7 @@ class DepthConv1d(DesignCreatorModule, nn.Conv1d):
         padding: int | str,
         seq_len: int,
         quant_bits: int | tuple[int, int],
+        bias: bool = True,
         quant_data_dir: str | None = None,
         device: torch.device | str = torch.device("cpu"),
     ):
@@ -81,6 +82,8 @@ class DepthConv1d(DesignCreatorModule, nn.Conv1d):
                 outputs as long as the inputs.
             seq_len: Sequence length of the inputs.
             quant_bits: One shared width or a (weight, activation) pair.
+            bias: Add a learnable bias to the outputs. The VHDL design always
+                has a bias ROM, so without bias it is filled with zeros.
             quant_data_dir: Directory for the quantized inputs and outputs
                 saved by `int_forward`. `None` disables saving.
             device: Device of the quantization parameters.
@@ -91,7 +94,7 @@ class DepthConv1d(DesignCreatorModule, nn.Conv1d):
             kernel_size=kernel_size,
             padding=padding,
             groups=in_channels,
-            bias=True,
+            bias=bias,
         )
         self.seq_len = seq_len
 
@@ -121,6 +124,12 @@ class DepthConv1d(DesignCreatorModule, nn.Conv1d):
             name: Name of the VHDL entity.
         """
         require_uniform_quant_bits(self._weight_bits, self.activation_bits)
+        # TODO: skip the bias ROM in the VHDL templates when there is no bias,
+        # instead of filling it with zeros.
+        if self.q_bias is None:
+            q_bias = [0] * self.out_channels
+        else:
+            q_bias = self.q_bias.tolist()
         return DepthConv1dDesign(
             name=name,
             data_width=self.activation_bits,
@@ -131,7 +140,7 @@ class DepthConv1d(DesignCreatorModule, nn.Conv1d):
             padding=self.padding,
             padding_len=self.padding_len,
             weights=self.q_weights.tolist(),
-            bias=self.q_bias.tolist(),
+            bias=q_bias,
             accumulator_width=self.accumulator_width,
             m_q=self.scale_factor_m_q.item(),
             m_q_shift=self.scale_factor_m_q_shift.item(),

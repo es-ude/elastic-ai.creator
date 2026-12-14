@@ -1,3 +1,9 @@
+from .calculate_quant_params import (
+    calculate_asymmetric_quant_params as calculate_asymmetric_quant_params,
+)
+from .calculate_quant_params import (
+    calculate_symmetric_quant_params as calculate_symmetric_quant_params,
+)
 from .MPQSupport import MPQSupport as MPQSupport
 from .Observers import (
     GlobalMinMaxObserver as GlobalMinMaxObserver,
@@ -27,9 +33,6 @@ from .QParams import (
 )
 from .QParams import (
     SymmetricSignedQParams as SymmetricSignedQParams,
-)
-from .QParams import (
-    SymmetricUnsignedQParams as SymmetricUnsignedQParams,
 )
 from .scaling_M import scaling_M as scaling_M
 from .SimQuant import SimQuant as SimQuant
