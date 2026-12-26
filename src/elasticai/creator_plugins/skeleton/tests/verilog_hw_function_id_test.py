@@ -21,7 +21,7 @@ endmodule
 
 SKELETON = (
     "module SKELETON_NETWORK;\n"
-    "    localparam [63:0] NETWORK_HASH = 64'h0000000000000000;\n"
+    "    localparam [63:0] SKELETON_ID = 64'h0000000000000000;\n"
     "endmodule\n"
 )
 
@@ -111,10 +111,10 @@ def test_updater_writes_the_hash_of_the_network_into_the_skeleton(
         network, lambda file: file.name != "skeleton_network.v"
     )
     assert updater.id == expected.to_bytes(8, "big")
-    assert f"localparam [63:0] NETWORK_HASH = 64'h{expected:016X};" in (
+    assert f"localparam [63:0] SKELETON_ID = 64'h{expected:016X};" in (
         skeleton_file.read_text()
     )
-    assert skeleton_file.read_text().count("NETWORK_HASH") == 1
+    assert skeleton_file.read_text().count("SKELETON_ID") == 1
     first = updater.id
     updater.compute_id()
     assert updater.id == first
@@ -153,6 +153,6 @@ def test_updater_needs_the_line_of_the_hash(tmp_path: Path) -> None:
 def test_skeleton_of_the_plugin_has_the_line_of_the_hash() -> None:
     text = (Path(str(files(skeleton))) / "verilog" / "skeleton_network.v").read_text()
     lines = [
-        line for line in text.splitlines() if "localparam [63:0] NETWORK_HASH" in line
+        line for line in text.splitlines() if "localparam [63:0] SKELETON_ID" in line
     ]
-    assert lines == ["    localparam [63:0] NETWORK_HASH = 64'h0000000000000000;"]
+    assert lines == ["    localparam [63:0] SKELETON_ID = 64'h0000000000000000;"]

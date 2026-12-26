@@ -49,6 +49,7 @@ release = ["git-cliff>=2.7.0"]
 testing = [
   "coverage>=7.6.9",
   "elasticai-experiment-framework>=0.2.0",
+  "elasticai-hw-measurements",
   "hypothesis>=6.124.7",
   "pytest>=8.3.4",
   "pytest-cov>=6.0.0",
@@ -266,7 +267,8 @@ explicit = true
 [tool.uv.sources]
 torch = [{ index = "pytorch" }]
 torchvision = [{ index = "pytorch" }]
-fpga-build-tools = { git = "https://github.com/AErbsloeh/fpga_build_tools" }
+fpga-build-tools = { git = "https://github.com/AErbsloeh/fpga_build_tools", branch = "main" }
+elasticai-hw-measurements = { git = "https://github.com/es-ude/elastic-ai.hw-measurements.git", branch = "main" }
 
 [tool.uv.workspace]
 members = [

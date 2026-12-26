@@ -9,28 +9,30 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from os import cpu_count
-from importlib.resources import files
 from pathlib import Path
-from shutil import copy2, rmtree
+from shutil import rmtree
+from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 import numpy as np
 import torch
 import torch.nn as nn
+from elasticai.fpga_testing.copy_design import TargetsDevice, copy_design_files
+from elasticai.fpga_testing.on_device.skeleton import add_skeleton_to_design
 from fpga_build_tools import VivadoJobs
 
 from elasticai.creator.file_generation import find_project_root
 from elasticai.creator.nn import Sequential
 from elasticai.creator.nn import fxp as nn_creator
 from elasticai.creator.testing.cocotb_runner import run_cocotb_sim
-from elasticai.creator_plugins import skeleton
 from elasticai.creator_plugins.mlp_engine.model import sequential_parameters
-from elasticai.creator_plugins.skeleton.hw_function_id import (
-    VerilogHwFunctionIdUpdater,
-)
 from elasticai.creator_plugins.mlp_engine.src.mlp_engine import (
     computation_cycles,
     hardware_forward,
+)
+from elasticai.creator_plugins.skeleton.network_skeleton import (
+    SKELETON_FILE,
+    write_network_skeleton,
 )
 
 sys.path.insert(0, str(find_project_root() / "examples"))
@@ -218,8 +220,6 @@ VARIANTS = tuple(
     for num_mult, use_lut_mult in (CONV_MULT_CONFIGS if conv else MULT_CONFIGS)
     if all(size % num_mult == 0 for size in sizes)
 )
-BOARD_DIR = find_project_root() / "utils" / "template" / "fpga_env5"
-SKELETON_FILE = Path(str(files(skeleton))) / "verilog" / "skeleton_network.v"
 BOARD_VARIANTS = tuple(
     variant._replace(
         name=f"{variant.name}",
@@ -234,9 +234,10 @@ NETWORK_TOPS = {variant.name: variant.top for variant in VARIANTS}
 BOARD_FILES = (
     "top_module.v",
     "spi_slave_wclk.v",
-    "spi_middleware.v",
-    "skeleton_network.v",
+    "middleware.v",
     "test_dut.v",
+    "skeleton_echo.v",
+    SKELETON_FILE,
 )
 
 
@@ -420,44 +421,37 @@ def performance(cycles: int, values: dict, period: float) -> dict[str, float]:
 
 
 def build_board_designs(run_dir: Path) -> None:
-    """Copies each design into its own folder together with the board files of the ENV5.
+    """Adds the board files of the ENV5 to each design.
 
-    The skeleton comes from the skeleton plugin. The hash of the Verilog files of the network is
-    written into it, the skeleton can read it out in its registers HASH_0 to HASH_7.
-
-    test_dut.v is made from the template: the network (parallel ports) is instantiated by
-    test_dut.v and connected to SKELETON_NETWORK. The constraints io.xdc (clock period) are
-    written when submitting.
+    The board files (with 14 bit address and 8 bit data) are the template of
+    elasticAI.hw_measurements, which has an echo DUT in slot 1. The skeleton of the network is
+    added in slot 2. It comes from the skeleton plugin, instantiates the network and contains
+    the hash of its Verilog files.
     """
-    tops = {variant.name: variant.top for variant in VARIANTS}
-    sizes = {
-        "@SIZE_INPUT@": DIMENSIONS[0],
-        "@SIZE_OUTPUT@": DIMENSIONS[-1],
-        "@BITWIDTH@": TOTAL_BITS,
-    }
-
-    def fill(text: str, values: dict) -> str:
-        for key, value in values.items():
-            text = text.replace(key, str(value))
-        return text
-
     for variant in BOARD_VARIANTS:
-        network = variant.name
         target = run_dir / variant.name
-
-        for name in ("top_module.v", "spi_slave_wclk.v", "spi_middleware.v"):
-            copy2(BOARD_DIR / name, target)
-        variant_dut = {"@NETWORK@": tops[network], "@NUM_MULT@": variant.num_mult}
-        skeleton_file = target / SKELETON_FILE.name
-        copy2(SKELETON_FILE, skeleton_file)
-        hash_updater = VerilogHwFunctionIdUpdater(
-            target, skeleton_file, lambda file: file.name not in BOARD_FILES
+        with TemporaryDirectory() as unused:
+            # The testbenches and the host file of the template are not needed
+            copy_design_files(
+                TargetsDevice.ENV5,
+                dest=target,
+                dest_tests=Path(unused),
+                dest_host=Path(unused),
+                makefile=Path(unused) / "Makefile",
+                bitwidth_adr=14,
+                bitwidth_data=8,
+            )
+        skeleton = write_network_skeleton(
+            target,
+            NETWORK_TOPS[variant.name],
+            size_input=DIMENSIONS[0],
+            size_output=DIMENSIONS[-1],
+            bitwidth_in=TOTAL_BITS,
+            bitwidth_out=TOTAL_BITS,
+            num_read_in=variant.num_mult,
+            file_filter=lambda file: file.name not in BOARD_FILES,
         )
-        hash_updater.compute_id()
-        hash_updater.write_id()
-        dut = fill((BOARD_DIR / "dut_parallel.v.in").read_text(), variant_dut)
-        text = (BOARD_DIR / "test_dut.v.in").read_text().replace("@DUT@", dut)
-        (target / "test_dut.v").write_text(fill(text, sizes))
+        add_skeleton_to_design(target, skeleton)
 
 
 def build_designs(
@@ -656,15 +650,22 @@ def job_name(run_dir: Path, variant: Variant) -> str:
     return f"{NAME}_{run_dir.parts[-2]}_{variant.name}"
 
 
+def set_clock_period(constraints: Path, period: float) -> None:
+    """Writes the period (ns) of the system clock into the constraints of the board"""
+    text, count = re.subn(
+        r"(-name clk_sys -period )[\d.]+", rf"\g<1>{period}", constraints.read_text()
+    )
+    if count != 1:
+        raise ValueError(f"The clock clk_sys was not found in {constraints}")
+    constraints.write_text(text)
+
+
 def submit(run_dir: Path, variant: Variant, period: float) -> None:
     if job_status(job_name(run_dir, variant)) == "running":
         print(f"{job_name(run_dir, variant)} is running, not submitted again")
         return
     if variant.mode == "full":
-        constraints = (
-            (BOARD_DIR / "io.xdc.in").read_text().replace("@PERIOD@", str(period))
-        )
-        (run_dir / variant.name / "io.xdc").write_text(constraints)
+        set_clock_period(run_dir / variant.name / "io.xdc", period)
     options = {}
     if variant.net_cell:
         options["NET_CELL"] = variant.net_cell

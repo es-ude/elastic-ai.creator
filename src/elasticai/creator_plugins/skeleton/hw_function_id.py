@@ -59,7 +59,7 @@ def _replace_id_in_vhdl(code: Iterable[str], id: bytes) -> Iterator[str]:
 
 VERILOG_SUFFIXES = (".v", ".sv")
 VERILOG_HASH_LINE = re.compile(
-    r"^(\s*localparam\s+\[63:0\]\s+NETWORK_HASH\s*=\s*)[^;]*;"
+    r"^(\s*localparam\s+\[63:0\]\s+SKELETON_ID\s*=\s*)[^;]*;"
 )
 
 
@@ -136,8 +136,8 @@ class VerilogHwFunctionIdUpdater:
 
     The hash is calculated with calculate_verilog_hash over the files in `build_dir`, the
     skeleton file itself is not part of it. write_id replaces the line
-    `localparam [63:0] NETWORK_HASH = ...;` of the skeleton (skeleton_network.v), the
-    skeleton makes the value readable in its registers HASH_0 to HASH_7.
+    `localparam [63:0] SKELETON_ID = ...;` of the skeleton (skeleton_network.v), the
+    test environment delivers it in the header of the skeleton.
 
     ```python
     updater = VerilogHwFunctionIdUpdater(build_dir, build_dir / "skeleton_network.v")
@@ -155,7 +155,7 @@ class VerilogHwFunctionIdUpdater:
     ):
         """
         :param build_dir: Folder with the generated Verilog files of the network
-        :param skeleton_file: Verilog skeleton with the line of NETWORK_HASH
+        :param skeleton_file: Verilog skeleton with the line of SKELETON_ID
         :param file_filter: Returns False for the files of `build_dir` which are not part of the
             network (e.g. other files of the board design)
         """
@@ -181,7 +181,7 @@ class VerilogHwFunctionIdUpdater:
                 replaced = True
         if not replaced:
             raise ValueError(
-                f"{self._skeleton_file} has no line 'localparam [63:0] NETWORK_HASH = ...;'"
+                f"{self._skeleton_file} has no line 'localparam [63:0] SKELETON_ID = ...;'"
             )
         self._skeleton_file.write_text("".join(lines))
 
