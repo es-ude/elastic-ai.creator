@@ -32,6 +32,10 @@ docs = [
   "pymdown-extensions>=10.0",
   "zensical>=0.0.36",
 ]
+# Only for tests on the elasticAI.env6-mini: package `api` of the runtime, its build is in the folder wheels
+hardware = [
+  "elasticai-runtime-env6mini; python_version >= '3.13'",
+]
 lint = [
   "mypy>=1.13.0",
 ]
@@ -126,6 +130,9 @@ commit_parsers = [
 [tool.git-cliff.bump]
 breaking_always_bump_major = false
 features_always_bump_minor = true
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/wheels"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/elasticai"]
@@ -269,6 +276,7 @@ torch = [{ index = "pytorch" }]
 torchvision = [{ index = "pytorch" }]
 fpga-build-tools = { git = "https://github.com/AErbsloeh/fpga_build_tools", branch = "main" }
 elasticai-hw-measurements = { git = "https://github.com/es-ude/elastic-ai.hw-measurements.git", branch = "main" }
+elasticai-runtime-env6mini = { path = "wheels/elasticai_runtime_env6mini-1.1.1.dev6+g937792462-py3-none-any.whl" }
 
 [tool.uv.workspace]
 members = [
