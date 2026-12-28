@@ -115,6 +115,42 @@ from elasticai.creator_plugins.skeleton.network_skeleton import write_rom_skelet
 write_rom_skeleton(build_dir, "LUTROM_SINGLE_PORT_0", size=64, bitwidth=8)
 ```
 
+## Hardware tests on the elasticAI.env6-mini
+
+`hardware.py` generates the design of a network, builds it with Yosys and nextpnr, flashes it and calculates the outputs on
+the board. Together with `hardware_test_fixture` of elasticAI.hw_measurements this is a hardware test:
+
+```python
+import pytest
+import torch
+
+from elasticai.creator_plugins.skeleton.hardware import HardwareNetwork
+
+
+@pytest.mark.hardware
+def test_network(hardware_test_fixture):
+    network = HardwareNetwork(hardware_test_fixture, model, fxp)  # model: Sequential, fxp: FxpParams
+    outputs, clock_cycles = network.run(inputs)
+    assert torch.equal(outputs, model(inputs))
+```
+
+The first layer has to read its inputs by address (e.g. `Linear`, `Conv1d`). `add_act_funcs()` adds activation functions
+to a design, each one with its own slot (`verilog/skeleton_act_func.v`). `examples/mnist.py --hardware` classifies test
+images on the board.
+
+The tests are started with `run_all_hardware_tests` (devenv). Without devenv the tests and the example need Python 3.13 or
+newer:
+
+```bash
+uv run --isolated --all-packages --python 3.13 --group hardware python -m pytest -m hardware
+uv run --isolated --python 3.13 --group hardware python examples/mnist.py --hardware
+```
+
+The API of the board is in the folder `wheels`. For a new version copy its build (`uv build` in `2_api` of
+elasticai.runtime.ENv6mini) into it, change the name of the file in `pyproject.toml` and run `uv lock`.
+
+Tests without a connected board are skipped. The designs and reports are saved in `build_hw`.
+
 ## Test on the device
 
 `device_cases.py` contains the test cases for `run_embedded_test` of elasticAI.hw_measurements. The integer values are the

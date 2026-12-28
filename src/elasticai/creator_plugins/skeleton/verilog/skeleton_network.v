@@ -1,7 +1,7 @@
 //////////////////////////////////////////////////////////////////////////////////
 // Company:         University of Duisburg-Essen, Intelligent Embedded Systems Lab
 // Create Date:     05.12.2026
-// Last Change:     25.12.2026
+// Last Change:     28.12.2026
 // Module Name:     SKELETON_NETWORK
 // Target Devices:  FPGA
 // Description:     Skeleton for operating a network (MLP engine, generated Verilog networks) in the test environment
@@ -21,27 +21,23 @@
 // Stop:            RSTN is low for one clock cycle, which resets the network. The input memory keeps its values.
 // Input memory:    Value i is element i of the software model. The network reads the slice a of its input vector (element
 //                  SIZE_INPUT-1-a, element 0 at the MSB), so value i is stored at the address SIZE_INPUT-1-i. The memory
-//                  is built from distributed RAM (asynchronous read, one copy for each read port). The write is
-//                  registered and delayed by two clock cycles, which does not matter for the frames of the host.
+//                  has an asynchronous read and one copy for each read port: distributed RAM on AMD FPGAs, registers on
+//                  FPGAs without it (iCE40). The write is registered and delayed by two clock cycles, which does not
+//                  matter for the frames of the host.
 // ID:              SKELETON_ID is the hash of all Verilog files of the network without comments and white space
 //                  (VerilogHwFunctionIdUpdater), the skeleton itself is not part of it. It is 0 as long as it is not set.
-// Parameters:      BITWIDTH_IN     --> Bitwidth of each input value
+// Parameters:      BITWIDTH_SYS    --> Bitwidth of the data bus on the device
+//                  BITWIDTH_ADR    --> Bitwidth of the address
+// Local ones:      Properties of the network, set by write_network_skeleton()
+//                  BITWIDTH_IN     --> Bitwidth of each input value
 //                  BITWIDTH_OUT    --> Bitwidth of each output value
 //                  SIZE_INPUT      --> Number of input values
 //                  SIZE_OUTPUT     --> Number of output values
 //                  NUM_READ_IN     --> Number of read ports of the input memory (lanes of the first layer)
 //                  OUT_SIGNED      --> Output values are signed (1) or unsigned (0)
-//                  BITWIDTH_SYS    --> Bitwidth of the data bus on the device
-//                  BITWIDTH_ADR    --> Bitwidth of the address
 //////////////////////////////////////////////////////////////////////////////////
 
 module SKELETON_NETWORK#(
-    parameter integer BITWIDTH_IN = 8,
-    parameter integer BITWIDTH_OUT = 8,
-    parameter integer SIZE_INPUT = 196,
-    parameter integer SIZE_OUTPUT = 10,
-    parameter integer NUM_READ_IN = 1,
-    parameter integer OUT_SIGNED = 1,
     parameter integer BITWIDTH_SYS = 8,
     parameter integer BITWIDTH_ADR = 14
 )(
@@ -59,6 +55,13 @@ module SKELETON_NETWORK#(
     output wire MOD_RDY,
     output wire DOWNSTREAM_READY
 );
+
+    localparam integer BITWIDTH_IN = 8;
+    localparam integer BITWIDTH_OUT = 8;
+    localparam integer SIZE_INPUT = 196;
+    localparam integer SIZE_OUTPUT = 10;
+    localparam integer NUM_READ_IN = 1;
+    localparam integer OUT_SIGNED = 1;
 
     localparam integer WORDS_IN = (BITWIDTH_IN + BITWIDTH_SYS - 1) / BITWIDTH_SYS;
     localparam integer WORDS_OUT = (BITWIDTH_OUT + BITWIDTH_SYS - 1) / BITWIDTH_SYS;
@@ -120,10 +123,10 @@ module SKELETON_NETWORK#(
         end
     end
 
-    // --- Input memory, one copy of the distributed RAM for each read port
+    // --- Input memory, one copy for each read port
     generate
         for(gi = 0; gi < NUM_READ_IN; gi = gi + 1) begin : IN_PORT
-            (* ram_style = "distributed" *) reg [BITWIDTH_IN-1:0] memory [0:(2**BITS_ADR_IN)-1];
+            reg [BITWIDTH_IN-1:0] memory [0:(2**BITS_ADR_IN)-1];
             integer k;
             initial begin
                 for(k = 0; k < 2**BITS_ADR_IN; k = k + 1) begin
@@ -170,8 +173,13 @@ module SKELETON_NETWORK#(
     // --- Read data (value of the address which is applied, the middleware handles the timing)
     wire [BITWIDTH_ADR-1:0] out_index = ADR / WORDS_OUT;
     wire [BITWIDTH_ADR-1:0] out_word = ADR % WORDS_OUT;
-    wire [BITWIDTH_OUT-1:0] out_value = (out_index < SIZE_OUTPUT) ?
-        out_buffer[(SIZE_OUTPUT-1-out_index)*BITWIDTH_OUT+:BITWIDTH_OUT] : {BITWIDTH_OUT{1'd0}};
+    wire [BITWIDTH_OUT-1:0] out_values [0:SIZE_OUTPUT-1];
+    generate
+        for(gi = 0; gi < SIZE_OUTPUT; gi = gi + 1) begin : OUT_VALUES
+            assign out_values[gi] = out_buffer[(SIZE_OUTPUT-1-gi)*BITWIDTH_OUT+:BITWIDTH_OUT];
+        end
+    endgenerate
+    wire [BITWIDTH_OUT-1:0] out_value = (out_index < SIZE_OUTPUT) ? out_values[out_index] : {BITWIDTH_OUT{1'd0}};
     wire out_sign = (OUT_SIGNED != 0) && out_value[BITWIDTH_OUT-1];
     wire [WORDS_OUT*BITWIDTH_SYS:0] out_extended = $signed({out_sign, out_value});
     assign DATA_OUT = out_extended[out_word*BITWIDTH_SYS+:BITWIDTH_SYS];

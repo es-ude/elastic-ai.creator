@@ -18,9 +18,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from elasticai.fpga_testing import ExperimentCase
-from elasticai.hw_measurements.plots import get_plot_color, save_figure
-from matplotlib import pyplot as plt
+from elasticai.fpga_testing import ExperimentCase  # tach-ignore
+from elasticai.hw_measurements.plots import get_plot_color, save_figure  # tach-ignore
+from matplotlib import pyplot as plt  # tach-ignore
 
 
 @dataclass

@@ -9,6 +9,7 @@ from elasticai.creator_plugins.skeleton.hw_function_id import (
 
 SKELETON_FILE = "skeleton_network.v"
 SKELETON_ROM_FILE = "skeleton_rom.v"
+SKELETON_ACT_FUNC_FILE = "skeleton_act_func.v"
 
 
 def write_network_skeleton(
@@ -89,17 +90,64 @@ def write_rom_skeleton(
     )
 
 
+def write_act_func_skeleton(
+    build_dir: Path,
+    act_func: str,
+    *,
+    bitwidth_in: int,
+    bitwidth_out: int,
+    num_values: int = 64,
+) -> Path:
+    """Writes the Verilog skeleton for a generated activation function into its folder.
+
+    It has the interface of the skeleton for networks: one run calculates `num_values`
+    values. The names of the file and of the module contain the name of the activation
+    function, so a design can have several of them.
+
+    :param build_dir: Folder with only the Verilog file of the activation function
+    :param act_func: Name of the module of the activation function (ports A and Q)
+    :param bitwidth_in: Bitwidth of the input
+    :param bitwidth_out: Bitwidth of the output
+    :param num_values: Number of values of one run, a power of two. The addresses of the
+        board have to be sufficient (6 bit for the elasticAI.env6-mini)
+    :return: Path of the skeleton
+    """
+    if num_values < 2 or num_values & (num_values - 1):
+        raise ValueError(f"num_values has to be a power of two, got {num_values}")
+    parameters = {
+        "BITWIDTH_IN": bitwidth_in,
+        "BITWIDTH_OUT": bitwidth_out,
+        "NUM_VALUES": num_values,
+    }
+    skeleton = _write_skeleton(
+        SKELETON_ACT_FUNC_FILE,
+        build_dir,
+        ("ACT_FUNC_TOP#(", f"{act_func}#("),
+        parameters,
+        lambda file: True,
+        file_name=f"skeleton_{act_func.lower()}.v",
+    )
+    text = skeleton.read_text()
+    skeleton.write_text(
+        text.replace("SKELETON_ACT_FUNC#(", f"SKELETON_{act_func.upper()}#(")
+    )
+    return skeleton
+
+
 def _write_skeleton(
     name: str,
     build_dir: Path,
     module: tuple[str, str],
     parameters: dict[str, int],
     file_filter: Callable[[Path], bool],
+    file_name: str = "",
 ) -> Path:
     text = (files("elasticai.creator_plugins.skeleton") / "verilog" / name).read_text()
     for parameter, value in parameters.items():
-        text = re.sub(rf"(parameter integer {parameter} = )\d+", rf"\g<1>{value}", text)
-    skeleton = Path(build_dir) / name
+        text = re.sub(
+            rf"(localparam integer {parameter} = )\d+", rf"\g<1>{value}", text
+        )
+    skeleton = Path(build_dir) / (file_name or name)
     skeleton.write_text(text.replace(*module))
 
     updater = VerilogHwFunctionIdUpdater(Path(build_dir), skeleton, file_filter)

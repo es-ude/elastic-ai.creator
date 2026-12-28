@@ -3,7 +3,7 @@
 // Engineer:        AE
 //
 // Create Date:     25.12.2026
-// Last Change:     25.12.2026
+// Last Change:     28.12.2026
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Skeleton for reading a ROM
 // Target Devices:  FPGA
@@ -17,15 +17,14 @@
 // Protocol:        Skeleton interface of the test environment of elasticAI.hw_measurements (test_dut.v)
 // Address map:     Read address i*WORDS + k:   word k of value i (filled up with zeros), lowest word first
 // ID:              SKELETON_ID is the hash of the Verilog files of the ROM, written by write_rom_skeleton()
-// Parameters:      BITWIDTH_OUT    --> Bitwidth of each value
-//                  SIZE_OUTPUT     --> Number of values
-//                  BITWIDTH_SYS    --> Bitwidth of the data bus on the device
+// Parameters:      BITWIDTH_SYS    --> Bitwidth of the data bus on the device
 //                  BITWIDTH_ADR    --> Bitwidth of the address
+// Local ones:      Properties of the ROM, set by write_rom_skeleton()
+//                  BITWIDTH_OUT    --> Bitwidth of each value
+//                  SIZE_OUTPUT     --> Number of values
 //////////////////////////////////////////////////////////////////////////////////
 
 module SKELETON_ROM#(
-    parameter integer BITWIDTH_OUT = 8,
-    parameter integer SIZE_OUTPUT = 8,
     parameter integer BITWIDTH_SYS = 16,
     parameter integer BITWIDTH_ADR = 6
 )(
@@ -43,6 +42,9 @@ module SKELETON_ROM#(
     output wire MOD_RDY,
     output wire DOWNSTREAM_READY
 );
+
+    localparam integer BITWIDTH_OUT = 8;
+    localparam integer SIZE_OUTPUT = 8;
 
     localparam integer WORDS = (BITWIDTH_OUT + BITWIDTH_SYS - 1) / BITWIDTH_SYS;
     localparam integer NUM_OUT_HEAD = (SIZE_OUTPUT > 4095) ? 4095 : SIZE_OUTPUT;
