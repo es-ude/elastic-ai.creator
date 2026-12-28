@@ -11,7 +11,7 @@
 // Processing:      Combinatorial wiring
 // Dependencies:    None
 //
-// State: 	        Simulated with Icarus Verilog
+// State: 	        Tested successfully (on 28.12.2026)
 // Improvements:    None
 // Data ordering:   Element 0 is placed at the MSB (same as in LINEAR_ARRAY and CONV1D).
 //                  A = [NUM_CHANNELS][NUM_INPUTS], channel by channel

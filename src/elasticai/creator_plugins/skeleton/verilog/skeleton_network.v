@@ -11,6 +11,7 @@
 // Dependencies:    The network: NETWORK_TOP is replaced by the name of its top module and the parameters are set by
 //                  write_network_skeleton() (network_skeleton.py of the skeleton plugin)
 //
+// State:           Tested successfully (on 28.12.2026)
 // Address map:     Write address i*WORDS_IN + k:   word k of input value i
 //                  Read address i*WORDS_OUT + k:   word k of output value i (sign extended if OUT_SIGNED)
 //                  The words have the bitwidth of the data bus (BITWIDTH_SYS), lowest word first. The words of an input

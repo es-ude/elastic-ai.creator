@@ -12,7 +12,7 @@
 // Processing:      Direct processing
 // Dependencies:    Needs pipeline buffer in upper module
 //
-// State: 	        Works!
+// State: 	        Tested successfully (on 28.12.2026)
 // Dependency:      FPGA has DSP slices
 // Improvements:    None
 // Parameters:      BITWIDTH --> Bitwidth of input data

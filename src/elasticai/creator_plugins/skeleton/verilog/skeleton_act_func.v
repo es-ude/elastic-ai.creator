@@ -9,6 +9,7 @@
 // Dependencies:    ACT_FUNC_TOP is replaced by the activation function and the local parameters are set by
 //                  write_act_func_skeleton() (network_skeleton.py of the skeleton plugin)
 //
+// State:           Tested successfully (on 28.12.2026)
 // Address map:     Write address i:    value i (the lower BITWIDTH_IN bits are used)
 //                  Read address i:     result i (sign extended)
 // Start:           TRGG_START_CALC is high for one clock cycle, one value is calculated in each clock cycle

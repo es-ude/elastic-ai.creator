@@ -10,7 +10,7 @@
 // Tool Versions:   1v0
 // Processing:      Logical Design
 //
-// State: 	        Works!
+// State: 	        Tested successfully (on 28.12.2026)
 // Dependencies:    ADDER_HALF
 // Improvements:    None
 // Parameters:      None

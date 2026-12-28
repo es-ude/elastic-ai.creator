@@ -18,7 +18,7 @@
 //                  port per ROM, the address needs no adder and no multiplication, and the weights ROM does not
 //                  have to be built twice for a second port.
 //
-// State: 	        Not tested!
+// State: 	        Tested successfully (on 28.12.2026)
 // Improvements:    Actual rounding error at output, coming from downscaling? Add
 // Data ports:      ADR_IN          --> (out) NUM_MULT addresses of the input values (one per multiplier, value
 //                                      cnt_group * NUM_MULT + k), each $clog2(SIZE_INPUT + 1) bits wide
