@@ -74,6 +74,16 @@ in {
       description = ''        Run hw tests depending on the experiment framework. This uses a different import mode to resolve
                       import issues. IMPORTANT: this is only temporary and will be solved more naturally in the future'';
     };
+    # The API of the elasticAI.env6-mini (folder wheels) needs Python 3.13, so these tests have an own environment
+    run_all_hardware_tests = {
+      exec = ''
+        unset VIRTUAL_ENV PYTHONPATH
+        export UV_PROJECT_ENVIRONMENT="${config.devenv.state}/venv-hardware"
+        ${unstablePkgs.uv}/bin/uv run --all-packages --group hardware --python ${pkgs.python313}/bin/python3.13 \
+          python -m pytest -m hardware "$@"
+      '';
+      description = "Run the hardware tests on the elasticAI.env6-mini, a path or -k selects single tests";
+    };
     run_all_fast_checks = {
       exec = ''devenv tasks run check:local --mode before'';
     };

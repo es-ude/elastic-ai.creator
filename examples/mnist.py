@@ -1,3 +1,4 @@
+import argparse
 import gzip
 import urllib.request
 from pathlib import Path
@@ -8,6 +9,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
+from elasticai.creator.arithmetic import FxpArithmetic, FxpParams
 from elasticai.creator.file_generation import find_project_root
 from elasticai.creator.nn import Sequential
 from elasticai.creator.nn import fixed_point as nn_creator
@@ -116,7 +118,55 @@ def convert_with_hls4ml(
     return hls_model
 
 
+def run_on_env6_mini(
+    model: Sequential,
+    fxp: FxpParams,
+    frames: torch.Tensor,
+    labels: torch.Tensor,
+    path2build: Path,
+) -> None:
+    """Builds the network for the elasticAI.env6-mini (Yosys, nextpnr), classifies the frames on the FPGA and compares
+    the results with the ones of the model"""
+    from elasticai.fpga_testing.on_device import HardwareTestFixture
+    from tqdm import tqdm
+
+    from elasticai.creator_plugins.skeleton.hardware import HardwareNetwork
+
+    model = model.cpu().eval()
+    frames = FxpArithmetic(fxp).round_to_rational(frames)
+    network = HardwareNetwork(HardwareTestFixture(path2build), model, fxp)
+    with tqdm(total=len(frames), desc="env6-mini") as bar:
+        outputs, clock_cycles = network.run(frames, progress=lambda _: bar.update())
+    with torch.no_grad():
+        expected = model(frames)
+
+    accuracy = (outputs.argmax(dim=1) == labels).float().mean().item()
+    accuracy_model = (expected.argmax(dim=1) == labels).float().mean().item()
+    num_equal = int((outputs == expected).all(dim=1).sum())
+    print(
+        f"\nTest-Accuracy of {len(frames)} frames: {accuracy:.4f} (env6-mini) - {accuracy_model:.4f} (fxp)"
+        f"\nFrames with bit-exact outputs: {num_equal} of {len(frames)}"
+        f"\nClock cycles of an inference: {clock_cycles}"
+    )
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--hardware",
+        type=int,
+        metavar="NUM_FRAMES",
+        nargs="?",
+        const=200,
+        default=0,
+        help="classify test frames on the elasticAI.env6-mini as well (default: 200)",
+    )
+    args = parser.parse_args()
+    if args.hardware:  # before the training
+        from elasticai.fpga_testing.on_device import Env6MiniBoard
+
+        Env6MiniBoard().check_connection()
+
     path2save = find_project_root() / "examples" / "mnist_data"
     train, valid = load_data(path2folder=path2save, batch_size=1024)
     EPOCHS = 10
@@ -193,6 +243,17 @@ if __name__ == "__main__":
     my_design.save_to(path0, take_vhdl=True)
     path1 = path2save.parent / "hw_verilog"
     my_design.save_to(path1, take_vhdl=False)
+
+    if args.hardware:
+        with torch.no_grad():
+            frames = preprocess(valid.dataset.tensors[0][: args.hardware].to(device))
+        run_on_env6_mini(
+            model=model_fxp,
+            fxp=FxpParams(total_bits=8, frac_bits=6, signed=True),
+            frames=frames.cpu(),
+            labels=valid.dataset.tensors[1][: args.hardware],
+            path2build=path2save.parent / "hw_env6_mini",
+        )
 
     model_hls = convert_with_hls4ml(
         model=model_full,

@@ -112,4 +112,6 @@ uv run ty check --config-file ty_config_for_ci.toml
 
 The simulation tests need [GHDL](https://github.com/ghdl/ghdl) for VHDL and
 [Icarus Verilog](https://github.com/steveicarus/iverilog) for Verilog.
+The hardware tests on the elasticAI.env6-mini are started with `run_all_hardware_tests`, see
+[skeleton plugin](src/elasticai/creator_plugins/skeleton/README.md#hardware-tests-on-the-elasticaienv6-mini).
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute.

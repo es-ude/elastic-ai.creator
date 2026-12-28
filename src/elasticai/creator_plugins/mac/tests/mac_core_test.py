@@ -1,4 +1,5 @@
 from itertools import batched
+from math import ceil
 from random import randint
 
 import cocotb
@@ -72,10 +73,24 @@ def build_testdata_min(
 
 
 def model_mac(
-    bias: int, weights: list, data: list, bitwidth: int, is_signed: bool
+    bias: int,
+    weights: list,
+    data: list,
+    bitwidth: int,
+    is_signed: bool,
+    bits_scale_dout: int = 0,
 ) -> int:
+    """MAC_CORE rounds half up before cutting off bits_scale_dout bits"""
     arith = int_arithmetic(total_bits=bitwidth, signed=is_signed)
-    return arith.clamp(bias + int(np.sum(np.array(weights) * np.array(data))))
+    round_half = (1 << bits_scale_dout) >> 1
+    total = bias + int(np.sum(np.array(weights) * np.array(data))) + round_half
+    return arith.clamp(total >> bits_scale_dout)
+
+
+def get_latency(num_params: int, num_mult: int) -> int:
+    """Clock cycles of one calculation: the steps with data and one for the last
+    products, also used by the hardware test"""
+    return ceil(num_params / num_mult) + 1
 
 
 @cocotb.test()
@@ -154,7 +169,7 @@ async def mac_calculation(
             is_signed=is_signed,
         )
         dt = int((t1 - t0) / period_clk)
-        assert dt == int(num_params / num_mult) + 1
+        assert dt == get_latency(num_params, num_mult)
         assert result == check, f"bias {bias0}, data {data0}, weights {gain0}"
 
 
