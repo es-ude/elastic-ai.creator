@@ -12,7 +12,7 @@
 // Processing:      Direct processing
 // Dependencies:    None
 //
-// State: 	        Adder tree not tested on hardware yet (former array version: System Test done 22.01.2025 on Arty A7-35T)
+// State: 	        Tested successfully (on 28.12.2026)
 // Improvements:    None
 // Parameters:      BITWIDTH --> Bitwidth of input data
 //

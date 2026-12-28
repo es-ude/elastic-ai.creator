@@ -84,6 +84,11 @@ def reconstruct_results(bitwidth: int, result: LogicArray) -> list[int]:
     ]
 
 
+def get_latency(size_input: int, size_output: int, num_mult: int) -> int:
+    """Clock cycles of one run, also used by the hardware test"""
+    return size_input * size_output // num_mult + 2
+
+
 @cocotb.test()
 @eai_testbench
 async def linear_tb(
@@ -158,7 +163,7 @@ async def linear_tb(
         result = reconstruct_results(bitwidth=bitwidth, result=dut.DATA_OUT.value)
         await ClockCycles(dut.CLK_SYS, 8)
         # Check results
-        assert num_clocks == size_input * size_output // num_mult + 2
+        assert num_clocks == get_latency(size_input, size_output, num_mult)
         assert all_within_tolerance(result=result, expected=expected_batch, tol=0), (
             f"data {data_batch}, result {result}, expected {expected_batch}"
         )

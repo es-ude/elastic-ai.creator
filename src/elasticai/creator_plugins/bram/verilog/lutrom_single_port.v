@@ -13,7 +13,7 @@
 //                  A ROM of more than CHUNK_WORDS words is split into chunks, each read by its own bit-select.
 // Dependencies:    None
 //
-// State: 	        Works!
+// State: 	        Tested successfully (on 28.12.2026)
 // Improvements:    None
 // Data ordering:   LUTROM_DATA: value 0 at the LSB. DOUT: the first value read at the LSB
 // Parameters:      BITWIDTH        --> Bitwidth of one value

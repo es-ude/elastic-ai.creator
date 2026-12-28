@@ -25,7 +25,7 @@ from elasticai.creator_plugins.linear.utils import (
     load_and_plugin,
 )
 
-from .linear_array_test import reconstruct_results
+from .linear_array_test import get_latency, reconstruct_results
 
 TOP_COMPARE = "LINEAR_COMPARE"
 IS_COMPARE_TOP = os.environ.get("COCOTB_TOPLEVEL") == TOP_COMPARE
@@ -158,7 +158,7 @@ async def linear_bram_tb(
         await FallingEdge(dut.CLK_SYS)
     await ClockCycles(dut.CLK_SYS, 2)
 
-    num_cycles = size_output * size_input // num_mult + (3 if is_pipelined else 2)
+    num_cycles = get_latency(size_input, size_output, num_mult) + is_pipelined
 
     async def check(expected: list[list[int]]) -> None:
         for data, expected_batch in zip(data_in, expected, strict=True):
@@ -246,7 +246,7 @@ async def linear_equivalence_tb(
     dut.EN.value = 1
     await ClockCycles(dut.CLK_SYS, 4)
 
-    num_cycles_array = size_input * size_output // num_mult + 2 + is_pipelined
+    num_cycles_array = get_latency(size_input, size_output, num_mult) + is_pipelined
     num_cycles_bram = num_cycles_array
 
     async def run(data: list[int], expected: list[int], num_high: int = 2) -> None:

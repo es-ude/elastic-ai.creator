@@ -12,7 +12,7 @@
 //                  Only after a linear layer (one input vector, no channels).
 // Dependencies:    None
 //
-// State: 	        Not tested!
+// State: 	        Tested successfully (on 28.12.2026)
 // Improvements:    None
 // Data ordering:   Element 0 is placed at the MSB (same as in LINEAR_ARRAY and CONV1D), so the address a of the
 //                  read port is the element SIZE_INPUT-1-a of the software layer. The index is the one of the

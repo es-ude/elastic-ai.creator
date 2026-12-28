@@ -12,7 +12,7 @@
 // Processing:      Direct processing
 // Dependencies:    None
 //
-// State: 	        Not tested on hardware!
+// State: 	        Tested successfully (on 28.12.2026)
 // Dependency:      ADDER_FULL, ADDER_HALF
 // Improvements:    None
 // Parameters:      None

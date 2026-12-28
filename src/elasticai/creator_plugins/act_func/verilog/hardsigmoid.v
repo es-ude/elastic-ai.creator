@@ -11,7 +11,7 @@
 // Processing:      LUT-based processing
 // Dependencies:    None
 //
-// State: 	        Works!
+// State: 	        Tested successfully (on 28.12.2026)
 // Improvements:    None
 // Parameters:      BITWIDTH_IN     --> Bitwidth of input data
 //                  BITWIDTH_OUT    --> Bitwidth of output data

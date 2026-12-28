@@ -11,7 +11,7 @@
 // Processing:      LUT-based processing (table of all input values if there are at least 2^(BITWIDTH_IN-2) steps and up to 10 input bits, else chain of comparators)
 // Dependencies:    None
 //
-// State: 	        Not tested!
+// State: 	        Tested successfully (on 28.12.2026)
 // Improvements:    None
 // Parameters:      BITWIDTH_IN     --> Bitwidth of input data
 //                  BITWIDTH_OUT    --> Bitwidth of output data

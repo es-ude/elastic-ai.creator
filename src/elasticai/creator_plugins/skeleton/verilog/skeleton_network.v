@@ -1,202 +1,187 @@
 //////////////////////////////////////////////////////////////////////////////////
 // Company:         University of Duisburg-Essen, Intelligent Embedded Systems Lab
 // Create Date:     05.12.2026
-// Last Change:     14.12.2026, 09:50:00
+// Last Change:     28.12.2026
 // Module Name:     SKELETON_NETWORK
 // Target Devices:  FPGA
-// Description:     Skeleton for testing a network with a read port for the input values and a parallel
-//                  output vector (MLP engine, generated Verilog networks) with the SPI protocol of the test
-//                  environment (24 bit frame: 2 bit command + 14 bit address + 8 bit data).
-//                  The data bus of the protocol has only one byte, so the input values are written
-//                  one by one into a memory and the output values are read one by one out of a buffer.
-//                  Each value has its own address, so no pointer register is needed.
-//                  The skeleton takes the role of the producer for the first layer of the network: the network
-//                  reads the input memory by address (NET_ADR_IN, NET_DATA_IN, combinational read like ADR_OUT
-//                  and DATA_OUT of a layer), one read port for each lane of the first layer.
-// Dependencies:    None
+// Description:     Skeleton for operating a network (MLP engine, generated Verilog networks) in the test environment
+//                  of elasticAI.hw_measurements (test_dut.v). The network is instantiated here. It reads its input
+//                  values by address (ADR_IN, DATA_IN, combinational read), its output vector is buffered.
+//                  Status, clock cycles, number of results, header and ID are delivered by the test environment.
+// Dependencies:    The network: NETWORK_TOP is replaced by the name of its top module and the parameters are set by
+//                  write_network_skeleton() (network_skeleton.py of the skeleton plugin)
 //
-// Address map (ADR, the upper two bits select the area, the lower ADR_WIDTH-2 bits are the index).
-// The access is level based like in the other skeletons (a write is repeated as long as the address is
-// applied, so it is not allowed to have side effects):
-//   Area 0 (0x0000)  registers
-//     0  STATUS     R    Bit 0: network is running, bit 1: result is valid (output buffer),
-//                        bit 2: network is ready for a new run
-//     1  CYCLES_L   R    Lower byte of the number of clock cycles of the last run
-//     2  CYCLES_H   R    Upper byte of the number of clock cycles of the last run
-//     3  SIZE_IN_L  R    Number of input values (lower byte)
-//     4  SIZE_IN_H  R    Number of input values (upper byte)
-//     5  SIZE_OUT_L R    Number of output values (lower byte)
-//     6  SIZE_OUT_H R    Number of output values (upper byte)
-//     7  HASH_0     R    Hash of the Verilog files of the network (64 bit), byte 0 is bits 63 to 56 (the order of
-//     ...                 the hex digits of the hash)
-//    14  HASH_7     R    Byte 7 of the hash, bits 7 to 0
-//   Area 1 (0x1000 + i)  W  Input value i (BITWIDTH_IN bit, lower bits of the byte)
-//   Area 2 (0x2000 + i)  R  Output value i (BITWIDTH_OUT bit, sign extended to the byte)
-// Start of a run: TRGG_START_CALC (the "do test" command of the test environment) while the network was
-// ready in the clock cycle before (MOD_RDY registered); otherwise the command is ignored. The clock cycles are counted from the cycle of the start pulse to the cycle with DATA_VALID
-// of the network (like clock_cycles() in examples/mnist_table.py). DATA_VALID of the skeleton (RDY) is
-// high if a result is available and no run is active.
-// Address i of the SPI is element i of the software model. The network reads the slice a of its input vector
-// (element SIZE_INPUT-1-a, element 0 at the MSB), so the value of the SPI address i is stored in the memory
-// at the address SIZE_INPUT-1-i. The memory is built from distributed RAM (asynchronous read, one copy for each
-// read port). The write is registered (enable, address, data) and delayed by two clock cycles, which does not
-// matter, because the frames of the SPI are far apart.
-// Network hash:    The localparam NETWORK_HASH is set by VerilogHwFunctionIdUpdater (hw_function_id.py of the skeleton
-//                  plugin) after the files of the network are generated: it is the hash of all Verilog files of the network
-//                  without comments and white space (calculate_verilog_hash), the skeleton itself is not part of it.
-//                  It is 0 as long as it is not set. So the design which runs on the device can be identified by
-//                  reading the registers HASH_0 to HASH_7.
-// Parameters:      BITWIDTH_IN     --> Bitwidth of each input value (<= BITWIDTH_SYS)
-//                  BITWIDTH_OUT    --> Bitwidth of each output value (<= BITWIDTH_SYS)
-//                  SIZE_INPUT      --> Number of input values (<= 2**(ADR_WIDTH-2))
+// State:           Tested successfully (on 28.12.2026)
+// Address map:     Write address i*WORDS_IN + k:   word k of input value i
+//                  Read address i*WORDS_OUT + k:   word k of output value i (sign extended if OUT_SIGNED)
+//                  The words have the bitwidth of the data bus (BITWIDTH_SYS), lowest word first. The words of an input
+//                  value have to be written in this order, the last one stores the value. The access is level based
+//                  (a write is repeated as long as the address is applied).
+// Start:           TRGG_START_CALC is high for one clock cycle. The test environment ignores a start while BUSY is high.
+//                  BUSY is also high as long as the network is not ready for a new run.
+// Stop:            RSTN is low for one clock cycle, which resets the network. The input memory keeps its values.
+// Input memory:    Value i is element i of the software model. The network reads the slice a of its input vector (element
+//                  SIZE_INPUT-1-a, element 0 at the MSB), so value i is stored at the address SIZE_INPUT-1-i. The memory
+//                  has an asynchronous read and one copy for each read port: distributed RAM on AMD FPGAs, registers on
+//                  FPGAs without it (iCE40). The write is registered and delayed by two clock cycles, which does not
+//                  matter for the frames of the host.
+// ID:              SKELETON_ID is the hash of all Verilog files of the network without comments and white space
+//                  (VerilogHwFunctionIdUpdater), the skeleton itself is not part of it. It is 0 as long as it is not set.
+// Parameters:      BITWIDTH_SYS    --> Bitwidth of the data bus on the device
+//                  BITWIDTH_ADR    --> Bitwidth of the address
+// Local ones:      Properties of the network, set by write_network_skeleton()
+//                  BITWIDTH_IN     --> Bitwidth of each input value
+//                  BITWIDTH_OUT    --> Bitwidth of each output value
+//                  SIZE_INPUT      --> Number of input values
+//                  SIZE_OUTPUT     --> Number of output values
 //                  NUM_READ_IN     --> Number of read ports of the input memory (lanes of the first layer)
-//                  SIZE_OUTPUT     --> Number of output values (<= 2**(ADR_WIDTH-2))
-//                  BITWIDTH_SYS    --> Bitwidth of the data bus on the device
-//                  BITWIDTH_HEAD   --> Bitwidth of the metadata (skeleton properties)
-//                  ADR_WIDTH       --> Bitwidth of the address range (>= 6)
+//                  OUT_SIGNED      --> Output values are signed (1) or unsigned (0)
 //////////////////////////////////////////////////////////////////////////////////
 
 module SKELETON_NETWORK#(
-    parameter integer BITWIDTH_IN = 8,
-    parameter integer BITWIDTH_OUT = 8,
-    parameter integer SIZE_INPUT = 196,
-    parameter integer SIZE_OUTPUT = 10,
-    parameter integer NUM_READ_IN = 1,
     parameter integer BITWIDTH_SYS = 8,
-    parameter integer BITWIDTH_HEAD = 26,
-    parameter integer ADR_WIDTH = 14
+    parameter integer BITWIDTH_ADR = 14
 )(
     input wire CLK_SYS,
     input wire RSTN,
     input wire EN,
     input wire TRGG_START_CALC,
     input wire RnW,
-    input wire [ADR_WIDTH-'d1:0] ADR,
-    input wire [BITWIDTH_SYS-'d1:0] DATA_IN,
-    output reg [BITWIDTH_SYS-'d1:0] DATA_OUT,
-    output wire [BITWIDTH_HEAD-'d1:0] DATA_HEAD,
-    output wire DATA_VALID,
-    // --- Network (NET_RSTN is low as long as the skeleton is not selected)
-    output wire NET_RSTN,
-    output wire NET_DO_CALC,
-    input wire NET_MOD_RDY,
-    input wire [NUM_READ_IN*$clog2(SIZE_INPUT + 'd1)-'d1:0] NET_ADR_IN,
-    output wire [NUM_READ_IN*BITWIDTH_IN-'d1:0] NET_DATA_IN,
-    input wire [SIZE_OUTPUT*BITWIDTH_OUT-'d1:0] NET_DATA_OUT,
-    input wire NET_DATA_VALID
+    input wire [BITWIDTH_ADR-1:0] ADR,
+    input wire [BITWIDTH_SYS-1:0] DATA_IN,
+    output wire [BITWIDTH_SYS-1:0] DATA_OUT,
+    output wire [37:0] DATA_HEAD,
+    output wire [63:0] DATA_ID,
+    output wire BUSY,
+    output wire MOD_RDY,
+    output wire DOWNSTREAM_READY
 );
 
-    localparam integer IDX_WIDTH = ADR_WIDTH - 'd2;
-    localparam [1:0] AREA_REG = 2'd0, AREA_IN = 2'd1, AREA_OUT = 2'd2;
-    localparam [IDX_WIDTH-'d1:0] ADR_STATUS = 'd0, ADR_CYCLES_L = 'd1, ADR_CYCLES_H = 'd2,
-                                 ADR_SIZE_IN_L = 'd3, ADR_SIZE_IN_H = 'd4,
-                                 ADR_SIZE_OUT_L = 'd5, ADR_SIZE_OUT_H = 'd6;
-    localparam integer NUM_IN_HEAD = (SIZE_INPUT > 63) ? 63 : SIZE_INPUT;
-    localparam integer NUM_OUT_HEAD = (SIZE_OUTPUT > 63) ? 63 : SIZE_OUTPUT;
-    localparam integer BITS_ADR_IN = $clog2(SIZE_INPUT + 'd1);
-    localparam [IDX_WIDTH-'d1:0] ADR_HASH = 'd7;
-    localparam integer NUM_HASH_BYTES = 8;
+    localparam integer BITWIDTH_IN = 8;
+    localparam integer BITWIDTH_OUT = 8;
+    localparam integer SIZE_INPUT = 196;
+    localparam integer SIZE_OUTPUT = 10;
+    localparam integer NUM_READ_IN = 1;
+    localparam integer OUT_SIGNED = 1;
+
+    localparam integer WORDS_IN = (BITWIDTH_IN + BITWIDTH_SYS - 1) / BITWIDTH_SYS;
+    localparam integer WORDS_OUT = (BITWIDTH_OUT + BITWIDTH_SYS - 1) / BITWIDTH_SYS;
+    localparam integer NUM_IN_HEAD = (SIZE_INPUT > 4095) ? 4095 : SIZE_INPUT;
+    localparam integer NUM_OUT_HEAD = (SIZE_OUTPUT > 4095) ? 4095 : SIZE_OUTPUT;
+    localparam integer BITS_ADR_IN = $clog2(SIZE_INPUT + 1);
+    localparam integer BITS_ADR_OUT = $clog2(SIZE_OUTPUT + 1);
     // Hash of the files of the network, the line is written by the generator (VerilogHwFunctionIdUpdater)
-    localparam [63:0] NETWORK_HASH = 64'h0000000000000000;
+    localparam [63:0] SKELETON_ID = 64'h0000000000000000;
 
-    // The numbers of values of the header have only 6 bit, the real numbers are in SIZE_IN/SIZE_OUT
-    assign DATA_HEAD = {4'd7, NUM_IN_HEAD[5:0], NUM_OUT_HEAD[5:0], BITWIDTH_IN[4:0], BITWIDTH_OUT[4:0]};
-
-    reg [SIZE_OUTPUT*BITWIDTH_OUT-'d1:0] out_buffer = 'd0;
-    reg running, done, mod_rdy_q;
-    reg [15:0] cycle_cnt, cycles;
+    assign DATA_ID = SKELETON_ID;
+    assign DATA_HEAD = {4'd7, NUM_IN_HEAD[11:0], NUM_OUT_HEAD[11:0], BITWIDTH_IN[4:0], BITWIDTH_OUT[4:0]};
 
     wire select = RSTN && EN;
-    wire [1:0] area = ADR[ADR_WIDTH-'d1-:2];
-    wire [IDX_WIDTH-'d1:0] idx = ADR[IDX_WIDTH-'d1:0];
-    // MOD_RDY of the network can depend on DO_CALC, so the registered value is used (no combinational loop)
-    wire start_run = TRGG_START_CALC && mod_rdy_q && !running;
+    genvar gi;
 
-    assign NET_RSTN = select;
-    assign NET_DO_CALC = start_run;
-    assign DATA_VALID = done && !running;
+    // --- Network (in reset as long as the skeleton is not selected)
+    wire net_mod_rdy, net_data_valid;
+    wire [NUM_READ_IN*BITS_ADR_IN-1:0] net_adr_in;
+    wire [NUM_READ_IN*BITWIDTH_IN-1:0] net_data_in;
+    wire [SIZE_OUTPUT*BITS_ADR_OUT-1:0] net_adr_out;
+    wire [SIZE_OUTPUT*BITWIDTH_OUT-1:0] net_data_out;
 
-    // --- Input memory: registered write, one copy of the distributed RAM for each read port
+    generate
+        for(gi = 0; gi < SIZE_OUTPUT; gi = gi + 1) begin : NET_ADR
+            assign net_adr_out[gi*BITS_ADR_OUT+:BITS_ADR_OUT] = gi;
+        end
+    endgenerate
+
+    NETWORK_TOP#(
+        .NUM_READ_IN(NUM_READ_IN),
+        .NUM_READ_OUT(SIZE_OUTPUT)
+    ) NETWORK (
+        .CLK_SYS(CLK_SYS),
+        .RSTN(select),
+        .EN(1'd1),
+        .DO_CALC(TRGG_START_CALC),
+        .MOD_RDY(net_mod_rdy),
+        .NEXT_RDY(1'd1),
+        .ADR_IN(net_adr_in),
+        .DATA_IN(net_data_in),
+        .ADR_OUT(net_adr_out),
+        .DATA_OUT(net_data_out),
+        .DATA_VALID(net_data_valid)
+    );
+
+    // --- Input values: the lower words are held until the last word of the value is written
+    wire [BITWIDTH_ADR-1:0] in_index = ADR / WORDS_IN;
+    wire [BITWIDTH_ADR-1:0] in_word = ADR % WORDS_IN;
+    wire write_word = select && !RnW && (in_index < SIZE_INPUT);
+    reg [WORDS_IN*BITWIDTH_SYS-1:0] in_value = 0;
     reg wr_en_q;
-    reg [BITS_ADR_IN-'d1:0] wr_adr_q;
-    reg [BITWIDTH_IN-'d1:0] wr_data_q;
-    wire wr_in = select && !RnW && (area == AREA_IN) && (idx < SIZE_INPUT);
+    reg [BITS_ADR_IN-1:0] wr_adr_q;
     always@(posedge CLK_SYS) begin
-        wr_en_q <= wr_in;
-        wr_adr_q <= SIZE_INPUT - 'd1 - idx;
-        wr_data_q <= DATA_IN[BITWIDTH_IN-'d1:0];
+        wr_en_q <= write_word && (in_word == WORDS_IN - 1);
+        wr_adr_q <= SIZE_INPUT - 1 - in_index;
+        if(write_word) begin
+            in_value[in_word*BITWIDTH_SYS+:BITWIDTH_SYS] <= DATA_IN;
+        end
     end
 
-    genvar gi;
+    // --- Input memory, one copy for each read port
     generate
-        for(gi = 'd0; gi < NUM_READ_IN; gi = gi + 'd1) begin : IN_PORT
-            (* ram_style = "distributed" *) reg [BITWIDTH_IN-'d1:0] memory [0:(2**BITS_ADR_IN)-'d1];
+        for(gi = 0; gi < NUM_READ_IN; gi = gi + 1) begin : IN_PORT
+            reg [BITWIDTH_IN-1:0] memory [0:(2**BITS_ADR_IN)-1];
             integer k;
             initial begin
-                for(k = 'd0; k < 2**BITS_ADR_IN; k = k + 'd1) begin
+                for(k = 0; k < 2**BITS_ADR_IN; k = k + 1) begin
                     memory[k] = 'd0;
                 end
             end
             always@(posedge CLK_SYS) begin
                 if(wr_en_q) begin
-                    memory[wr_adr_q] <= wr_data_q;
+                    memory[wr_adr_q] <= in_value[BITWIDTH_IN-1:0];
                 end
             end
-            assign NET_DATA_IN[gi*BITWIDTH_IN+:BITWIDTH_IN] = memory[NET_ADR_IN[gi*BITS_ADR_IN+:BITS_ADR_IN]];
+            assign net_data_in[gi*BITWIDTH_IN+:BITWIDTH_IN] = memory[net_adr_in[gi*BITS_ADR_IN+:BITS_ADR_IN]];
         end
     endgenerate
 
     // --- Control lines
+    reg running, done, mod_rdy_q, valid_q;
+    reg [SIZE_OUTPUT*BITWIDTH_OUT-1:0] out_buffer = 0;
+    // MOD_RDY of the network can depend on DO_CALC, so the registered value is used (no combinational loop)
+    assign BUSY = running || !mod_rdy_q;
+    assign DOWNSTREAM_READY = done;
+    assign MOD_RDY = mod_rdy_q;
     always@(posedge CLK_SYS) begin
-        mod_rdy_q <= NET_MOD_RDY && select;
         if(!select) begin
             running <= 1'd0;
             done <= 1'd0;
-            cycle_cnt <= 'd0;
-            cycles <= 'd0;
+            mod_rdy_q <= 1'd0;
+            valid_q <= 1'd0;
         end else begin
-            if(start_run) begin
+            mod_rdy_q <= net_mod_rdy;
+            valid_q <= net_data_valid;
+            if(TRGG_START_CALC) begin
                 running <= 1'd1;
                 done <= 1'd0;
-                cycle_cnt <= 'd1;
-            end else if(running) begin
-                cycle_cnt <= cycle_cnt + 'd1;
-                if(NET_DATA_VALID) begin
-                    running <= 1'd0;
-                    done <= 1'd1;
-                    cycles <= cycle_cnt;
-                    out_buffer <= NET_DATA_OUT;
-                end
+            end else if(running && net_data_valid && !valid_q) begin
+                // Rising edge, because DATA_VALID is still high from the last run directly behind the start
+                running <= 1'd0;
+                done <= 1'd1;
+                out_buffer <= net_data_out;
             end
         end
     end
 
     // --- Read data (value of the address which is applied, the middleware handles the timing)
-    wire signed [BITWIDTH_OUT-'d1:0] out_value = (idx < SIZE_OUTPUT) ?
-        out_buffer[(SIZE_OUTPUT-'d1-idx)*BITWIDTH_OUT+:BITWIDTH_OUT] : 'd0;
-    always@(*) begin
-        DATA_OUT = 'd0;
-        case(area)
-            AREA_OUT:       DATA_OUT = out_value;
-            AREA_REG: begin
-                case(idx)
-                    ADR_STATUS:     DATA_OUT = {{(BITWIDTH_SYS-'d3){1'd0}}, NET_MOD_RDY, done, running};
-                    ADR_CYCLES_L:   DATA_OUT = cycles[7:0];
-                    ADR_CYCLES_H:   DATA_OUT = cycles[15:8];
-                    ADR_SIZE_IN_L:  DATA_OUT = SIZE_INPUT[7:0];
-                    ADR_SIZE_IN_H:  DATA_OUT = SIZE_INPUT[15:8];
-                    ADR_SIZE_OUT_L: DATA_OUT = SIZE_OUTPUT[7:0];
-                    ADR_SIZE_OUT_H: DATA_OUT = SIZE_OUTPUT[15:8];
-                    default: begin
-                        if(idx >= ADR_HASH && idx < ADR_HASH + NUM_HASH_BYTES) begin
-                            DATA_OUT = NETWORK_HASH[(NUM_HASH_BYTES - 'd1 - (idx - ADR_HASH))*8 +: 8];
-                        end else begin
-                            DATA_OUT = 'd0;
-                        end
-                    end
-                endcase
-            end
-            default:        DATA_OUT = 'd0;
-        endcase
-    end
+    wire [BITWIDTH_ADR-1:0] out_index = ADR / WORDS_OUT;
+    wire [BITWIDTH_ADR-1:0] out_word = ADR % WORDS_OUT;
+    wire [BITWIDTH_OUT-1:0] out_values [0:SIZE_OUTPUT-1];
+    generate
+        for(gi = 0; gi < SIZE_OUTPUT; gi = gi + 1) begin : OUT_VALUES
+            assign out_values[gi] = out_buffer[(SIZE_OUTPUT-1-gi)*BITWIDTH_OUT+:BITWIDTH_OUT];
+        end
+    endgenerate
+    wire [BITWIDTH_OUT-1:0] out_value = (out_index < SIZE_OUTPUT) ? out_values[out_index] : {BITWIDTH_OUT{1'd0}};
+    wire out_sign = (OUT_SIGNED != 0) && out_value[BITWIDTH_OUT-1];
+    wire [WORDS_OUT*BITWIDTH_SYS:0] out_extended = $signed({out_sign, out_value});
+    assign DATA_OUT = out_extended[out_word*BITWIDTH_SYS+:BITWIDTH_SYS];
 endmodule

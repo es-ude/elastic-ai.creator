@@ -191,8 +191,8 @@ class CocotbTestFixture:
             )
         if len(_srcs) == 1 and len(srcs) == 0 and not isinstance(_srcs[0], (Path, str)):
             srcs = tuple(_srcs[0])
-        if len(_srcs) > 0 and len(srcs) == 0:
-            srcs = tuple(srcs)
+        elif len(_srcs) > 0:
+            srcs = tuple(str(src) for src in _srcs)
 
         self._context_stack.close()
         self._srcs = list((str(s) for s in srcs))

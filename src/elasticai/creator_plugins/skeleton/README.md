@@ -72,33 +72,105 @@ called `skeleton_pkg`.
 
 ## Verilog skeleton for networks
 
-`verilog/skeleton_network.v` (`SKELETON_NETWORK`) is the skeleton for a network with a read port for the
-input values and the parallel output vector (generated Verilog networks, MLP engine). It speaks the SPI
-protocol of the test environment (24 bit frame) and holds the input values in a distributed RAM, which the
-network reads by address (`NET_ADR_IN`, `NET_DATA_IN`). The address map is described in the header of the file.
-The rest of the board design of the ENV5 (top module, SPI middleware, `test_dut.v.in`) stays in
-`utils/template/fpga_env5`.
+`verilog/skeleton_network.v` (`SKELETON_NETWORK`) operates a generated Verilog network or an MLP engine in the test
+environment (`test_dut.v`) of [elasticAI.hw_measurements](https://github.com/es-ude/elastic-ai.hw-measurements). It has
+the interface of all skeletons there: the test environment delivers status, clock cycles, number of results, header and
+ID. The skeleton instantiates the network, holds the input values in a distributed RAM and buffers the output values.
+
+```python
+from elasticai.creator_plugins.skeleton.network_skeleton import write_network_skeleton
+
+model.create_design("my_network").save_to(build_dir, take_vhdl=False)
+write_network_skeleton(
+    build_dir, "MY_NETWORK", size_input=196, size_output=10, bitwidth_in=8, bitwidth_out=8
+)
+```
+
+The network has to read its input values by address (`ADR_IN`, `DATA_IN`), which is the case if its first layer does.
+
+| Access | Address | Content |
+|---|---|---|
+| Write | `i*WORDS_IN + k` | word *k* of input value *i* |
+| Read | `i*WORDS_OUT + k` | word *k* of output value *i* |
+
+A value which is wider than the data bus takes several addresses, the lowest word first. The stop command resets the
+network, the input values are kept.
 
 ### Hash of the network
 
 `VerilogHwFunctionIdUpdater` in `hw_function_id.py` calculates a 64 bit hash of the Verilog files of the
 generated network (`calculate_verilog_hash`) and writes it into the line
-`localparam [63:0] NETWORK_HASH = 64'h...;` of the skeleton. Comments and white space of the files are not
-part of the hash, the relative paths of the files are. The skeleton itself (and, with `file_filter`, other
-files of the board design) is not part of it. The registers `HASH_0 ... HASH_7` (addresses 7 to 14 of the
-register area) give the hash byte by byte, most significant byte first, so the bytes are in the order of
-the hex digits of the hash.
+`localparam [63:0] SKELETON_ID = 64'h...;` of the skeleton. `write_network_skeleton` does this automatically.
+Comments and white space of the files are not part of the hash, the relative paths of the files are. The skeleton
+itself (and, with `file_filter`, the files of the board) is not part of it. The host reads the ID with the header.
+
+## Verilog skeleton for a ROM
+
+`verilog/skeleton_rom.v` (`SKELETON_ROM`) reads a generated `lutrom_single_port` with one value per address. It needs no
+start: value *i* has the read address `i*WORDS`.
 
 ```python
-skeleton_file = build_dir / "skeleton_network.v"
-copy2(Path(str(files(skeleton))) / "verilog" / "skeleton_network.v", skeleton_file)
-updater = VerilogHwFunctionIdUpdater(build_dir, skeleton_file)
-updater.compute_id()
-updater.write_id()
-print(updater.id.hex())
+from elasticai.creator_plugins.skeleton.network_skeleton import write_rom_skeleton
+
+write_rom_skeleton(build_dir, "LUTROM_SINGLE_PORT_0", size=64, bitwidth=8)
 ```
 
-Call it after all files of the network are generated; the hash is 0 as long as it is not set.
+## Hardware tests on the elasticAI.env6-mini
+
+`hardware.py` generates the design of a network, builds it with Yosys and nextpnr, flashes it and calculates the outputs on
+the board. Together with `hardware_test_fixture` of elasticAI.hw_measurements this is a hardware test:
+
+```python
+import pytest
+import torch
+
+from elasticai.creator_plugins.skeleton.hardware import HardwareNetwork
+
+
+@pytest.mark.hardware
+def test_network(hardware_test_fixture):
+    network = HardwareNetwork(hardware_test_fixture, model, fxp)  # model: Sequential, fxp: FxpParams
+    outputs, clock_cycles = network.run(inputs)
+    assert torch.equal(outputs, model(inputs))
+```
+
+The first layer has to read its inputs by address (e.g. `Linear`, `Conv1d`). `add_act_funcs()` adds activation functions
+to a design, each one with its own slot (`verilog/skeleton_act_func.v`). `examples/mnist.py --hardware` classifies test
+images on the board.
+
+The tests are started with `run_all_hardware_tests` (devenv). Without devenv the tests and the example need Python 3.13 or
+newer:
+
+```bash
+uv run --isolated --all-packages --python 3.13 --group hardware python -m pytest -m hardware
+uv run --isolated --python 3.13 --group hardware python examples/mnist.py --hardware
+```
+
+The API of the board is in the folder `wheels`. For a new version copy its build (`uv build` in `2_api` of
+elasticai.runtime.ENv6mini) into it, change the name of the file in `pyproject.toml` and run `uv lock`.
+
+Tests without a connected board are skipped. The designs and reports are saved in `build_hw`.
+
+## Test on the device
+
+`device_cases.py` contains the test cases for `run_embedded_test` of elasticAI.hw_measurements. The integer values are the
+codes of the design. The package is not on PyPI: `uv add "elasticai-hw-measurements @ git+https://github.com/es-ude/elastic-ai.hw-measurements.git"`.
+
+```python
+from functools import partial
+
+from elasticai.creator_plugins.skeleton.device_cases import NetworkCase, RomCase
+from elasticai.fpga_testing import run_embedded_test
+from elasticai.fpga_testing.definitions import ConfigurationID
+
+run_embedded_test(
+    device=DeviceEnv5,  # host file of copy_design_files()
+    cases={
+        ConfigurationID.NeuralNetworks: partial(NetworkCase, samples=samples, reference=reference),
+        ConfigurationID.ROM_LUT: partial(RomCase, reference=content),
+    },
+)
+```
 
 ## HW accelerator meta description 
 

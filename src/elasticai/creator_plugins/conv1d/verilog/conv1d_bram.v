@@ -11,7 +11,7 @@
 // Processing:      Same as CONV1D_ARRAY, cycles + 3. Weights and bias in a dual port BRAM, the PARAM_* ports write them while idle.
 // Dependencies:    MAC core, BRAM_DUAL, multipliers (DSP, LUT)
 //
-// State: 	        Not tested!
+// State: 	        Tested successfully (on 28.12.2026)
 // Improvements:    None
 //
 // Data ports:      ADR_IN          --> (out) NUM_MULT addresses of the input values, one per multiplier,
